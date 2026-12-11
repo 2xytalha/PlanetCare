@@ -1,3 +1,8 @@
+## 1.0.1
+- Replace SwiftUI file importer with native UIKit document picker accepting JSON and generic data, including copied cloud files. Single export presenter, explicit filename extensions, bounded background reads, validated preview, BOM support and actionable errors.
+- Require Xcode 26 and iOS 26 SDK in CI; verify linked SDK in arm64 binary. Native system glass tab bar stays visible, with selection haptics; iOS 17–18 fallback retained.
+- Same bundle identifier and backup schema. Device picker behavior and visual appearance require physical iPhone verification.
+
 ## 1.0.0
 - Bundle ID com.talhaates.nurturia; welcome backup restore; old QR scheme preserved. Demo code and flags removed; demo records omitted on import.
 - Launch screen, dark/tinted icon variants, icon structural checks, unified empty states, reduced-motion onboarding.
