@@ -138,6 +138,13 @@ import Foundation
         let many = (0..<1000).map { i -> Plant in var plant = metered; plant.id = UUID(); plant.name = "Plant \(i)"; return plant }
         precondition(GardenInsights(plants: many, period: 0, now: day(14), calendar: calendar).waterings == 3000)
         precondition(GardenExport.csv(many).components(separatedBy: "\r\n").count == 3001)
-        print("PASS: care, backup migration, reminders, CSV, filters, catalog coverage, language spot checks, 1000-plant logic")
+        let portable = try JSONEncoder().encode(mixed)
+        let imported = try GardenBackup.decodePortable(portable)
+        precondition(imported.plants == mixed.plants && imported.photos == mixed.photos)
+        let withBOM = Data([0xEF,0xBB,0xBF]) + portable
+        let bom = try GardenBackup.decodePortable(withBOM)
+        precondition(bom.plants == mixed.plants)
+        do { _ = try GardenBackup.decodePortable(Data("not a backup".utf8)); fatalError("invalid data accepted") } catch is DecodingError {}
+        print("PASS: care, backup migration and portable JSON, reminders, CSV, filters, catalog coverage, language spot checks, 1000-plant logic")
     }
 }
