@@ -59,8 +59,23 @@ struct Plant: Codable, Identifiable, Equatable {
     var explanation = ""
     var carePlans: [CarePlan]? = nil
     var seasonalMode: String? = nil
+    var archivedAt: Date? = nil
+    var archiveReason: String? = nil
+    var wished: Bool? = nil
+    var demo: Bool? = nil
+    var lightObservation: String? = nil
+    var isActive: Bool { archivedAt == nil && wished != true }
+    var isDemo: Bool { demo == true }
+    mutating func activate(on date: Date = Date()) {
+        archivedAt = nil; archiveReason = nil; wished = false
+        nextCheck = date
+        pendingMoisture = false
+    }
+    var measuredWaterTotal: Double {
+        events.filter { $0.kind == .watering }.compactMap { Double($0.note) }.filter { $0.isFinite && (0.1...100000).contains($0) }.reduce(0,+)
+    }
 
-    mutating func water(on date: Date = Date(), calendar: Calendar = .current) {
+    mutating func water(on date: Date = Date(), calendar: Calendar = .current, milliliters: Double? = nil) {
         // Only learn from real watering intervals with an explicit moist-soil observation.
         // A skipped notification alone is not evidence of moisture.
         if adaptive, pendingMoisture, let previous = lastWatered {
@@ -79,7 +94,8 @@ struct Plant: Codable, Identifiable, Equatable {
         lastWatered = date
         nextCheck = calendar.date(byAdding: .day, value: effectiveInterval(on: date, calendar: calendar), to: calendar.startOfDay(for: date)) ?? date
         pendingMoisture = false
-        events.append(CareEvent(date: date, kind: .watering))
+        let amount = milliliters.flatMap { $0.isFinite && (0.1...100000).contains($0) ? $0 : nil }
+        events.append(CareEvent(date: date, kind: .watering, note: amount.map { String($0) } ?? ""))
     }
     func effectiveInterval(on date: Date = Date(), calendar: Calendar = .current) -> Int {
         let month = calendar.component(.month, from: date)
@@ -111,7 +127,7 @@ struct Plant: Codable, Identifiable, Equatable {
         }
     }
     func isDue(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
-        calendar.startOfDay(for: nextCheck) <= calendar.startOfDay(for: date)
+        isActive && calendar.startOfDay(for: nextCheck) <= calendar.startOfDay(for: date)
     }
 }
 struct Species: Identifiable {
@@ -274,7 +290,7 @@ enum Vacation {
         let end = calendar.startOfDay(for: through)
         let today = calendar.startOfDay(for: now)
         var lines = [L("Plant care checklist", "Bitki bakım listesi"), L("Through ", "Dönüş tarihi: ") + through.formatted(date: .abbreviated, time: .omitted), L("Inspect before acting; only water or perform care when needed. These are current scheduled checks, not forecasts of later care.", "Bakım öncesi kontrol et; yalnızca gerektiğinde sula veya bakım yap. Bunlar mevcut kontrol tarihleri, sonraki bakımların tahmini değildir."), ""]
-        for p in plants {
+        for p in plants where p.isActive {
             var items: [(Date, String)] = []
             if calendar.startOfDay(for: p.nextCheck) <= end {
                 items.append((max(today, calendar.startOfDay(for: p.nextCheck)), L("Check soil", "Toprağı kontrol et")))
@@ -294,3 +310,77 @@ enum Vacation {
         return lines.joined(separator: "\n")
     }
 }
+
+
+enum LightObservation: String, CaseIterable, Identifiable {
+    case direct, brightIndirect, moderate, low
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .direct: L("Direct sun", "Doğrudan güneş")
+        case .brightIndirect: L("Bright indirect", "Parlak dolaylı ışık")
+        case .moderate: L("Moderate indirect", "Orta dolaylı ışık")
+        case .low: L("Low light", "Az ışık")
+        }
+    }
+    var explanation: String {
+        switch self {
+        case .direct: L("Sunbeams reach the leaves. Check the species' needs and introduce stronger light gradually.", "Güneş ışınları yapraklara ulaşıyor. Türün ihtiyacını kontrol et; daha güçlü ışığa kademeli alıştır.")
+        case .brightIndirect: L("A bright spot without direct rays on the leaves. Compare with the species guide.", "Yapraklara doğrudan güneş gelmeyen aydınlık bir yer. Tür rehberiyle karşılaştır.")
+        case .moderate: L("Daylight is present but less intense. Observe new growth and compare with species needs.", "Gün ışığı var ancak daha zayıf. Yeni büyümeyi gözlemle ve türün ihtiyaçlarıyla karşılaştır.")
+        case .low: L("Very little daylight. Check whether the species can tolerate this location; a brighter spot may be needed.", "Gün ışığı çok az. Türün bu ortamı tolere edip edemediğini kontrol et; daha aydınlık bir yer gerekebilir.")
+        }
+    }
+}
+#if PLANTCARE_DEMO_TOOLS
+enum DemoGarden {
+    static func make(now: Date = Date(), calendar: Calendar = .current) -> [Plant] {
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)) ?? now }
+        let examples: [(String,String,String,Int,Int)] = [
+            ("Monstera","monstera",L("Living room","Salon"),7,-2),
+            ("Pothos","pothos",L("Office","Çalışma odası"),7,0),
+            ("Zamia","zz",L("Bedroom","Yatak odası"),14,3),
+            ("Orchid","orchid",L("Living room","Salon"),7,1),
+            ("Snake plant","snake",L("Bedroom","Yatak odası"),14,7),
+            ("Boston fern","boston",L("Bathroom","Banyo"),4,0),
+            ("Aloe","aloe",L("Balcony","Balkon"),14,5),
+            ("Peace lily","peace",L("Office","Çalışma odası"),4,-1)
+        ]
+        var plants: [Plant] = []
+        for (index, example) in examples.enumerated() {
+            let species = Species.all.first { $0.id == example.1 }
+            var plant = Plant(name: "TEST · " + (species?.name ?? example.0))
+            plant.demo = true
+            plant.species = species?.scientific ?? ""
+            plant.room = example.2
+            plant.pot = L("Pot with drainage", "Drenajlı saksı")
+            plant.notes = L("Synthetic demo record. Not actual plant care advice.", "Yapay test kaydı. Gerçek bitki bakım önerisi değildir.")
+            plant.interval = example.3
+            plant.createdAt = day(-180)
+            for offset in stride(from: -175 + index, through: -example.3, by: example.3) {
+                plant.water(on: day(offset), calendar: calendar, milliliters: Double(100 + index * 25))
+            }
+            for step in 0..<6 {
+                plant.recordCare(.measurement, on: day(-150 + step * 30), note: String(18.0 + Double(index * 3 + step * 2)), calendar: calendar)
+            }
+            for offset in [-90,-60,-30] {
+                plant.recordCare(.fertilizing, on: day(offset), calendar: calendar)
+            }
+            plant.nextCheck = day(example.4)
+            plant.carePlans = [
+                CarePlan(kind: .fertilizing, interval: 30, next: day(index - 2)),
+                CarePlan(kind: .cleaning, interval: 14, next: day(index + 2)),
+                CarePlan(kind: .repotting, interval: 365, next: day(40 + index))
+            ]
+            plant.lightObservation = index % 3 == 0 ? "brightIndirect" : "moderate"
+            plants.append(plant)
+        }
+        var wish = Plant(name: "TEST · " + L("Wishlist Calathea","İstek listesi Dua çiçeği"))
+        wish.species = "Goeppertia spp."; wish.wished = true; wish.demo = true; plants.append(wish)
+        var archived = Plant(name: "TEST · " + L("Archived cactus","Arşivlenen kaktüs"))
+        archived.demo = true; archived.archivedAt = day(-10); archived.createdAt = day(-180)
+        archived.archiveReason = L("Synthetic memorial record","Yapay anı kaydı"); plants.append(archived)
+        return plants
+    }
+}
+#endif

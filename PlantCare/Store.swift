@@ -25,7 +25,8 @@ import UserNotifications
             }
         } catch { loadFailed = true; errorMessage = L("Could not load your plants. Original data has been preserved.", "Bitkiler yüklenemedi. Orijinal veriler korundu.") }
     }
-    var due: [Plant] { plants.filter { $0.isDue() }.sorted { $0.nextCheck < $1.nextCheck } }
+    var activePlants: [Plant] { plants.filter(\.isActive) }
+    var due: [Plant] { activePlants.filter { $0.isDue() }.sorted { $0.nextCheck < $1.nextCheck } }
     func plant(_ id: UUID) -> Plant? { plants.first { $0.id == id } }
     @discardableResult private func commit(_ updated: [Plant]) -> Bool {
         guard !loadFailed else { errorMessage = L("Storage is unavailable.", "Depolama kullanılamıyor."); return false }
@@ -44,7 +45,7 @@ import UserNotifications
     }
     func waterSelected(_ ids: Set<UUID>) -> Bool {
         var updated = plants; let now = Date()
-        for i in updated.indices where ids.contains(updated[i].id) { updated[i].water(on: now) }
+        for i in updated.indices where ids.contains(updated[i].id) && updated[i].isActive { updated[i].water(on: now) }
         return commit(updated)
     }
     func remove(_ id: UUID) {
@@ -53,7 +54,67 @@ import UserNotifications
         let stillUsed = GardenBackup.photoNames(plants)
         for name in files.subtracting(stillUsed) where GardenBackup.validPhotoName(name) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     }
-    func water(_ id: UUID) { guard var p = plant(id) else { return }; p.water(); save(p) }
+    func water(_ id: UUID, milliliters: Double? = nil) { guard var p = plant(id), p.isActive else { return }; p.water(milliliters: milliliters); save(p) }
+    func archive(_ id: UUID, reason: String) {
+        guard var p = plant(id), p.isActive else { return }
+        p.archivedAt = Date(); p.archiveReason = reason; save(p)
+    }
+    func activate(_ id: UUID) {
+        guard var p = plant(id), !p.isActive else { return }; p.activate(); save(p)
+    }
+    func saveLight(_ id: UUID, observation: LightObservation) {
+        guard var p = plant(id) else { return }; p.lightObservation = observation.rawValue; save(p)
+    }
+    func moveActive(from: IndexSet, to: Int) {
+        var reordered = activePlants
+        reordered.move(fromOffsets: from, toOffset: to)
+        var iterator = reordered.makeIterator()
+        let updated = plants.map { $0.isActive ? (iterator.next() ?? $0) : $0 }
+        commit(updated)
+    }
+    #if PLANTCARE_DEMO_TOOLS
+    var demoCount: Int { plants.filter(\.isDemo).count }
+    func addDemoGarden() {
+        guard demoCount == 0 else { return }
+        var demo = DemoGarden.make()
+        var files: [String] = []
+        let colors: [UIColor] = [.systemGreen, .systemTeal, .systemMint, .systemPurple, .systemBrown, .systemGreen, .systemOrange, .systemIndigo]
+        for i in demo.indices where demo[i].isActive {
+            let color = colors[i % colors.count]
+            for stage in 0..<3 {
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 480)).image { ctx in
+                    color.withAlphaComponent(0.18).setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 600, height: 480))
+                    let config = UIImage.SymbolConfiguration(pointSize: CGFloat(135 + stage * 25), weight: .regular)
+                    if let symbol = UIImage(systemName: "leaf.fill", withConfiguration: config)?.withTintColor(color, renderingMode: .alwaysOriginal) {
+                        symbol.draw(at: CGPoint(x: (600 - symbol.size.width) / 2, y: (440 - symbol.size.height) / 2))
+                    }
+                    let label = "DEMO · \(stage + 1)" as NSString
+                    label.draw(at: CGPoint(x: 22, y: 22), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 22), .foregroundColor: UIColor.darkGray])
+                }
+                guard let bytes = image.jpegData(compressionQuality: 0.8), let name = storePhoto(bytes) else {
+                    for file in files { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
+                    return
+                }
+                files.append(name)
+                let date = Calendar.current.date(byAdding: .day, value: -60 + stage * 30, to: Date()) ?? Date()
+                demo[i].events.append(CareEvent(date: date, kind: .photo, photo: name))
+                if stage == 2 { demo[i].photo = name }
+            }
+        }
+        if !commit(plants + demo) {
+            for name in files { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        }
+    }
+    func removeDemoGarden() {
+        let removed = plants.filter(\.isDemo)
+        let remaining = plants.filter { !$0.isDemo }
+        guard commit(remaining) else { return }
+        for name in GardenBackup.photoNames(removed).subtracting(GardenBackup.photoNames(remaining)) where GardenBackup.validPhotoName(name) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
+    }
+    #endif
     func postpone(_ id: UUID, days: Int, moist: Bool) { guard var p = plant(id) else { return }; p.postpone(days: days, moist: moist); save(p) }
     func care(_ id: UUID, kind: CareKind) { guard var p = plant(id) else { return }; p.recordCare(kind); save(p) }
     func deferCare(_ id: UUID, kind: CareKind, days: Int) {
@@ -138,7 +199,7 @@ import UserNotifications
     private var notificationTask: Task<Void, Never>?
     func refreshNotifications() {
         notificationTask?.cancel()
-        let snapshot = plants
+        let snapshot = activePlants.filter { !$0.isDemo }
         let until = vacationUntil
         notificationTask = Task { await Reminders.refresh(plants: snapshot, vacationUntil: until) }
     }

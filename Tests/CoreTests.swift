@@ -60,6 +60,27 @@ import Foundation
         precondition(Vacation.notificationDay(day(46), earliest: day(45), until: day(50), calendar: calendar) == calendar.startOfDay(for: day(50)))
         precondition(Vacation.notificationDay(day(55), earliest: day(45), until: day(50), calendar: calendar) == calendar.startOfDay(for: day(55)))
         precondition(Vacation.handoff(plants: [p], through: day(100), now: day(45), calendar: calendar).contains(p.name))
+        var archived = p
+        archived.archivedAt = day(45)
+        precondition(!archived.isActive && !archived.isDue(on: day(100), calendar: calendar))
+        archived.activate(on: day(50))
+        precondition(archived.isActive && archived.isDue(on: day(50), calendar: calendar))
+        var wish = Plant(name: "Wish")
+        wish.wished = true
+        precondition(!wish.isActive)
+        wish.activate(on: day(50))
+        precondition(wish.isActive)
+        var metered = Plant(name: "Metered")
+        metered.water(on: day(0), calendar: calendar, milliliters: 120)
+        metered.water(on: day(7), calendar: calendar)
+        metered.water(on: day(14), calendar: calendar, milliliters: 80)
+        precondition(metered.measuredWaterTotal == 200)
+        #if PLANTCARE_DEMO_TOOLS
+        let demos = DemoGarden.make(now: first, calendar: calendar)
+        precondition(demos.count == 10 && demos.allSatisfy(\.isDemo))
+        precondition(demos.filter(\.isActive).count == 8)
+        precondition(demos.filter { $0.isDue(on: first, calendar: calendar) }.count == 4)
+        #endif
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
     }
 }

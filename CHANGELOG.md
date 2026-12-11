@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+- Plant archive/memorial with retained history and suspended reminders; wishlist with conversion to active plants.
+- Optional measured watering volume in mL with history and totals; qualitative light assessment, not a lux meter or recommended dose.
+- Temporary compile-flagged DEBUG tools: generate 10 clearly marked synthetic plants (8 active, 1 archived, 1 wishlist), history, growth data and 24 illustrated demo photos; remove only flagged records and unreferenced photos. Demo plants do not schedule notifications. Remove PLANTCARE_DEMO_TOOLS from project and CI before release.
+- AI identification, disease diagnosis, live weather and calibrated light meter deferred; no API or new signing entitlement.
+
 ## 0.4.0
 - Portable JSON backup including photos, history, plant care plans; validated import preview, merge new IDs or confirmed replacement. Photos get fresh file names; failed imports clean up staged files. 100 MB maximum; unencrypted files.
 - Vacation reminder pause until return date without changing actual care dates. Share current scheduled care checklist using the iOS share sheet.
