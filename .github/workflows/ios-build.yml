@@ -1,4 +1,4 @@
-name: iOS Build
+name: iPhone IPA Build
 on:
   push:
     branches: [main]
@@ -12,46 +12,37 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          swift --version
       - name: Core logic tests
         run: |
           swiftc PlantCare/Models.swift Tests/CoreTests.swift -o "$RUNNER_TEMP/plantcare-tests"
           "$RUNNER_TEMP/plantcare-tests"
-      - name: Build iOS Simulator app
-        run: |
-          set -o pipefail
-          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PlantCareBuild" CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/xcodebuild.log"
-      - name: Package simulator app
-        run: |
-          ditto -c -k --keepParent "$RUNNER_TEMP/PlantCareBuild/Build/Products/Debug-iphonesimulator/PlantCare.app" "$RUNNER_TEMP/PlantCare-Simulator.zip"
-      - name: Upload simulator app
-        uses: actions/upload-artifact@v4
-        with:
-          name: PlantCare-Simulator
-          path: ${{ runner.temp }}/PlantCare-Simulator.zip
-          if-no-files-found: error
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcodebuild-log
-          path: ${{ runner.temp }}/xcodebuild.log
-          if-no-files-found: ignore
       - name: Build unsigned iPhoneOS app
         run: |
-          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DeviceBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
+          set -o pipefail
+          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DeviceBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build 2>&1 | tee "$RUNNER_TEMP/xcodebuild.log"
+      - name: Verify and package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DeviceBuild/Build/Products/Release-iphoneos/PlantCare.app"
+          test -f "$APP/PlantCare"
+          xcrun lipo "$APP/PlantCare" -verify_arch arm64
+          xcrun vtool -show-build "$APP/PlantCare" | tee "$RUNNER_TEMP/platform.log"
+          grep -Eq 'platform[[:space:]]+IOS([[:space:]]|$)' "$RUNNER_TEMP/platform.log"
           mkdir -p "$RUNNER_TEMP/IPA/Payload"
-          cp -R "$RUNNER_TEMP/DeviceBuild/Build/Products/Release-iphoneos/PlantCare.app" "$RUNNER_TEMP/IPA/Payload/"
-          test -f "$RUNNER_TEMP/IPA/Payload/PlantCare.app/PlantCare"
-          lipo -verify_arch arm64 "$RUNNER_TEMP/IPA/Payload/PlantCare.app/PlantCare"
+          cp -R "$APP" "$RUNNER_TEMP/IPA/Payload/"
           cd "$RUNNER_TEMP/IPA"
           zip -qry "$RUNNER_TEMP/PlantCare-unsigned.ipa" Payload
+          unzip -tq "$RUNNER_TEMP/PlantCare-unsigned.ipa"
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: PlantCare-unsigned-IPA
           path: ${{ runner.temp }}/PlantCare-unsigned.ipa
           if-no-files-found: error
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
