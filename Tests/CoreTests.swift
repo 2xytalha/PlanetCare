@@ -111,8 +111,20 @@ import Foundation
         correction.completeCustom(task.id, on: day(14), note: "Checked", calendar: calendar)
         precondition(correction.events.last?.customTitle == "Inspect")
         precondition(correction.customTasks?.first?.next == calendar.startOfDay(for: day(19)))
-        let streak = CareStreak(plants: [metered], now: day(14), calendar: calendar)
-        precondition(streak.current == 1 && streak.total == 3)
+        var profile = metered
+        profile.favorite = true; profile.pinned = true; profile.personalTags = ["Kitchen"]
+        profile.healthStatus = "watching"; profile.pausedUntil = day(40)
+        precondition(profile.matches("kitchen") && profile.status == .watching)
+        precondition(!profile.isDue(on: day(30), calendar: calendar))
+        precondition(!QuickCare.eligible(profile, expected: profile.nextCheck, now: day(30), calendar: calendar))
+        precondition(profile.isDue(on: day(40), calendar: calendar))
+        precondition(profile.scheduled(profile.nextCheck, calendar: calendar) == calendar.startOfDay(for: day(40)))
+        let profileRoundTrip = try JSONDecoder().decode(Plant.self, from: JSONEncoder().encode(profile))
+        precondition(profileRoundTrip == profile && old.favorite == nil)
+        let insights = GardenInsights(plants: [metered], period: 0, now: day(14), calendar: calendar)
+        precondition(insights.waterings == 3 && insights.measured == 2 && insights.waterML == 200)
+        precondition(insights.buckets.reduce(0) { $0 + $1.count } == 3)
+        precondition(GardenInsights(plants: [metered], period: 7, now: day(14), calendar: calendar).waterings == 1)
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
     }
 }

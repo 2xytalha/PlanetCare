@@ -69,10 +69,28 @@ struct Plant: Codable, Identifiable, Equatable {
     var demo: Bool? = nil
     var lightObservation: String? = nil
     var customTasks: [CustomCareTask]? = nil
+    var favorite: Bool? = nil
+    var pinned: Bool? = nil
+    var healthStatus: String? = nil
+    var purchasedAt: Date? = nil
+    var personalTags: [String]? = nil
+    var pausedUntil: Date? = nil
+    var status: GardenHealth { GardenHealth(rawValue: healthStatus ?? "") ?? .unknown }
+    func scheduled(_ date: Date, calendar: Calendar = .current) -> Date {
+        guard let pausedUntil else { return date }
+        return max(date, calendar.startOfDay(for: pausedUntil))
+    }
+    func paused(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let pausedUntil else { return false }
+        return calendar.startOfDay(for: date) < calendar.startOfDay(for: pausedUntil)
+    }
+    func matches(_ query: String) -> Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || ([name, species, room] + (personalTags ?? [])).contains { $0.localizedCaseInsensitiveContains(query) }
+    }
     var isActive: Bool { archivedAt == nil && wished != true }
     var isDemo: Bool { demo == true }
     mutating func activate(on date: Date = Date()) {
-        archivedAt = nil; archiveReason = nil; wished = false
+        archivedAt = nil; archiveReason = nil; wished = false; pausedUntil = nil
         nextCheck = date
         pendingMoisture = false
     }
@@ -132,7 +150,7 @@ struct Plant: Codable, Identifiable, Equatable {
         }
     }
     func isDue(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
-        isActive && calendar.startOfDay(for: nextCheck) <= calendar.startOfDay(for: date)
+        isActive && !paused(on: date, calendar: calendar) && calendar.startOfDay(for: nextCheck) <= calendar.startOfDay(for: date)
     }
 }
 struct Species: Identifiable {
@@ -341,6 +359,31 @@ enum AppLanguage {
         return choices.contains(code) ? code : "en"
     }
     static let translated: [String: [String: String]] = [
+        "Your garden at a glance": ["de": "Dein Garten im Überblick", "fr": "Votre jardin en un coup d’œil", "es": "Tu jardín de un vistazo", "it": "Il tuo giardino in breve", "pt": "Seu jardim em resumo", "ru": "Ваш сад в цифрах", "ja": "庭の概要", "ko": "정원 한눈에 보기", "zh": "花园概览", "ar": "حديقتك في لمحة"],
+        "Quick actions": ["de": "Schnellaktionen", "fr": "Actions rapides", "es": "Acciones rápidas", "it": "Azioni rapide", "pt": "Ações rápidas", "ru": "Быстрые действия", "ja": "クイック操作", "ko": "빠른 작업", "zh": "快捷操作", "ar": "إجراءات سريعة"],
+        "Search": ["de": "Suche", "fr": "Recherche", "es": "Buscar", "it": "Cerca", "pt": "Pesquisar", "ru": "Поиск", "ja": "検索", "ko": "검색", "zh": "搜索", "ar": "بحث"],
+        "Pinned plants": ["de": "Angeheftete Pflanzen", "fr": "Plantes épinglées", "es": "Plantas fijadas", "it": "Piante fissate", "pt": "Plantas fixadas", "ru": "Закреплённые растения", "ja": "固定した植物", "ko": "고정한 식물", "zh": "置顶植物", "ar": "النباتات المثبتة"],
+        "Recent activity": ["de": "Letzte Aktivitäten", "fr": "Activité récente", "es": "Actividad reciente", "it": "Attività recente", "pt": "Atividade recente", "ru": "Недавняя активность", "ja": "最近の活動", "ko": "최근 활동", "zh": "最近活动", "ar": "النشاط الأخير"],
+        "Healthy": ["de": "Gesund", "fr": "En bonne santé", "es": "Saludable", "it": "Sana", "pt": "Saudável", "ru": "Здоровое", "ja": "健康", "ko": "건강함", "zh": "健康", "ar": "صحي"],
+        "Watching": ["de": "Beobachten", "fr": "À surveiller", "es": "En observación", "it": "Da osservare", "pt": "Em observação", "ru": "Наблюдение", "ja": "経過観察", "ko": "관찰 중", "zh": "观察中", "ar": "تحت المراقبة"],
+        "Needs care": ["de": "Pflege nötig", "fr": "Soins nécessaires", "es": "Necesita cuidados", "it": "Richiede cure", "pt": "Precisa de cuidados", "ru": "Нужен уход", "ja": "ケアが必要", "ko": "관리 필요", "zh": "需要养护", "ar": "يحتاج عناية"],
+        "Not assessed": ["de": "Nicht bewertet", "fr": "Non évalué", "es": "Sin evaluar", "it": "Non valutato", "pt": "Não avaliado", "ru": "Не оценено", "ja": "未評価", "ko": "평가 안 됨", "zh": "未评估", "ar": "لم يتم التقييم"],
+        "Plant profile": ["de": "Pflanzenprofil", "fr": "Profil de plante", "es": "Perfil de planta", "it": "Profilo pianta", "pt": "Perfil da planta", "ru": "Профиль растения", "ja": "植物プロフィール", "ko": "식물 프로필", "zh": "植物档案", "ar": "ملف النبات"],
+        "Pause reminders": ["de": "Erinnerungen pausieren", "fr": "Suspendre les rappels", "es": "Pausar recordatorios", "it": "Sospendi promemoria", "pt": "Pausar lembretes", "ru": "Приостановить напоминания", "ja": "通知を一時停止", "ko": "알림 일시 중지", "zh": "暂停提醒", "ar": "إيقاف التذكيرات مؤقتًا"],
+        "Resume reminders": ["de": "Erinnerungen fortsetzen", "fr": "Reprendre les rappels", "es": "Reanudar recordatorios", "it": "Riprendi promemoria", "pt": "Retomar lembretes", "ru": "Возобновить напоминания", "ja": "通知を再開", "ko": "알림 재개", "zh": "恢复提醒", "ar": "استئناف التذكيرات"],
+        "All time": ["de": "Gesamter Zeitraum", "fr": "Depuis le début", "es": "Todo el tiempo", "it": "Da sempre", "pt": "Todo o período", "ru": "За всё время", "ja": "全期間", "ko": "전체 기간", "zh": "全部时间", "ar": "كل الوقت"],
+        "This month": ["de": "Diesen Monat", "fr": "Ce mois-ci", "es": "Este mes", "it": "Questo mese", "pt": "Este mês", "ru": "В этом месяце", "ja": "今月", "ko": "이번 달", "zh": "本月", "ar": "هذا الشهر"],
+        "Water usage": ["de": "Wasserverbrauch", "fr": "Consommation d’eau", "es": "Consumo de agua", "it": "Consumo d’acqua", "pt": "Consumo de água", "ru": "Расход воды", "ja": "水の使用量", "ko": "물 사용량", "zh": "用水量", "ar": "استهلاك المياه"],
+        "Care activity": ["de": "Pflegeaktivität", "fr": "Activité de soins", "es": "Actividad de cuidados", "it": "Attività di cura", "pt": "Atividade de cuidados", "ru": "Активность ухода", "ja": "ケア活動", "ko": "관리 활동", "zh": "养护活动", "ar": "نشاط العناية"],
+        "Care types": ["de": "Pflegearten", "fr": "Types de soins", "es": "Tipos de cuidado", "it": "Tipi di cura", "pt": "Tipos de cuidado", "ru": "Виды ухода", "ja": "ケアの種類", "ko": "관리 유형", "zh": "养护类型", "ar": "أنواع العناية"],
+        "Rooms": ["de": "Räume", "fr": "Pièces", "es": "Habitaciones", "it": "Stanze", "pt": "Cômodos", "ru": "Комнаты", "ja": "部屋", "ko": "방", "zh": "房间", "ar": "الغرف"],
+        "Favorite": ["de": "Favorit", "fr": "Favori", "es": "Favorita", "it": "Preferita", "pt": "Favorita", "ru": "Избранное", "ja": "お気に入り", "ko": "즐겨찾기", "zh": "收藏", "ar": "مفضلة"],
+        "Pin to home": ["de": "An Startseite anheften", "fr": "Épingler à l’accueil", "es": "Fijar al inicio", "it": "Fissa alla home", "pt": "Fixar no início", "ru": "Закрепить на главной", "ja": "ホームに固定", "ko": "홈에 고정", "zh": "置顶到首页", "ar": "تثبيت في الرئيسية"],
+        "Purchase date": ["de": "Kaufdatum", "fr": "Date d’achat", "es": "Fecha de compra", "it": "Data di acquisto", "pt": "Data de compra", "ru": "Дата покупки", "ja": "購入日", "ko": "구매일", "zh": "购买日期", "ar": "تاريخ الشراء"],
+        "Tags": ["de": "Tags", "fr": "Étiquettes", "es": "Etiquetas", "it": "Tag", "pt": "Etiquetas", "ru": "Метки", "ja": "タグ", "ko": "태그", "zh": "标签", "ar": "الوسوم"],
+        "Share plant card": ["de": "Pflanzenkarte teilen", "fr": "Partager la fiche", "es": "Compartir tarjeta", "it": "Condividi scheda", "pt": "Compartilhar cartão", "ru": "Поделиться карточкой", "ja": "植物カードを共有", "ko": "식물 카드 공유", "zh": "分享植物卡片", "ar": "مشاركة بطاقة النبات"],
+        "Monthly photos": ["de": "Monatsfotos", "fr": "Photos du mois", "es": "Fotos del mes", "it": "Foto del mese", "pt": "Fotos do mês", "ru": "Фото за месяц", "ja": "月別写真", "ko": "월별 사진", "zh": "月度照片", "ar": "صور الشهر"],
+        "Bulk schedule": ["de": "Mehrere Pläne ändern", "fr": "Modifier plusieurs plans", "es": "Cambiar varios planes", "it": "Modifica più piani", "pt": "Alterar vários planos", "ru": "Массовое изменение", "ja": "一括スケジュール", "ko": "일괄 일정 변경", "zh": "批量计划", "ar": "تعديل الجداول دفعة واحدة"],
         "Today": ["de": "Heute", "fr": "Aujourd’hui", "es": "Hoy", "it": "Oggi", "pt": "Hoje", "ru": "Сегодня", "ja": "今日", "ko": "오늘", "zh": "今天", "ar": "اليوم"],
         "My plants": ["de": "Meine Pflanzen", "fr": "Mes plantes", "es": "Mis plantas", "it": "Le mie piante", "pt": "Minhas plantas", "ru": "Мои растения", "ja": "植物一覧", "ko": "내 식물", "zh": "我的植物", "ar": "نباتاتي"],
         "Calendar": ["de": "Kalender", "fr": "Calendrier", "es": "Calendario", "it": "Calendario", "pt": "Calendário", "ru": "Календарь", "ja": "カレンダー", "ko": "달력", "zh": "日历", "ar": "التقويم"],
@@ -470,11 +513,14 @@ enum Vacation {
         var lines = [L("Plant care checklist", "Bitki bakım listesi"), L("Through ", "Dönüş tarihi: ") + through.formatted(date: .abbreviated, time: .omitted), L("Inspect before acting; only water or perform care when needed. These are current scheduled checks, not forecasts of later care.", "Bakım öncesi kontrol et; yalnızca gerektiğinde sula veya bakım yap. Bunlar mevcut kontrol tarihleri, sonraki bakımların tahmini değildir."), ""]
         for p in plants where p.isActive {
             var items: [(Date, String)] = []
-            if calendar.startOfDay(for: p.nextCheck) <= end {
-                items.append((max(today, calendar.startOfDay(for: p.nextCheck)), L("Check soil", "Toprağı kontrol et")))
+            if calendar.startOfDay(for: p.scheduled(p.nextCheck, calendar: calendar)) <= end {
+                items.append((max(today, calendar.startOfDay(for: p.scheduled(p.nextCheck, calendar: calendar))), L("Check soil", "Toprağı kontrol et")))
             }
-            for plan in p.carePlans ?? [] where calendar.startOfDay(for: plan.next) <= end {
-                items.append((max(today, calendar.startOfDay(for: plan.next)), plan.title))
+            for plan in p.carePlans ?? [] where calendar.startOfDay(for: p.scheduled(plan.next, calendar: calendar)) <= end {
+                items.append((max(today, calendar.startOfDay(for: p.scheduled(plan.next, calendar: calendar))), plan.title))
+            }
+            for task in p.customTasks ?? [] where calendar.startOfDay(for: p.scheduled(task.next, calendar: calendar)) <= end {
+                items.append((max(today, calendar.startOfDay(for: p.scheduled(task.next, calendar: calendar))), task.title))
             }
             if !items.isEmpty {
                 lines.append(p.name + (p.room.isEmpty ? "" : " · " + p.room))
@@ -724,27 +770,8 @@ enum CareUnits {
     static func toML(_ amount: Double, american: Bool) -> Double { american ? amount * 29.5735295625 : amount }
     static func toCM(_ amount: Double, american: Bool) -> Double { american ? amount * 2.54 : amount }
 }
-struct CareStreak {
-    var current = 0
-    var longest = 0
-    var total = 0
-    init(plants: [Plant], now: Date = Date(), calendar: Calendar = .current) {
-        let days = Set(plants.filter { !$0.isDemo }.flatMap(\.events).filter { $0.date <= now && ($0.kind == .watering || $0.kind == .custom || CarePlan.kinds.contains($0.kind)) }.map { calendar.startOfDay(for: $0.date) })
-        total = days.count
-        let today = calendar.startOfDay(for: now)
-        var cursor = days.contains(today) ? today : (calendar.date(byAdding: .day, value: -1, to: today) ?? today)
-        while days.contains(cursor) {
-            current += 1
-            guard let prior = calendar.date(byAdding: .day, value: -1, to: cursor), prior < cursor else { break }
-            cursor = prior
-        }
-        var previous: Date?, run = 0
-        for day in days.sorted() {
-            run = previous.flatMap { calendar.date(byAdding: .day, value: 1, to: $0) } == day ? run + 1 : 1
-            longest = max(longest, run); previous = day
-        }
-    }
-}
+
+
 enum PlantCategory: String, CaseIterable, Identifiable {
     case indoor, outdoor, succulent, cactus
     var id: String { rawValue }
@@ -882,4 +909,113 @@ extension Species {
         "extra103": "outdoor",
         "extra104": "outdoor"
     ]
+}
+
+
+enum GardenHealth: String, CaseIterable, Identifiable {
+    case unknown, healthy, watching, needsCare
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .unknown: L("Not assessed", "Değerlendirilmedi")
+        case .healthy: L("Healthy", "Sağlıklı")
+        case .watching: L("Watching", "Gözlem altında")
+        case .needsCare: L("Needs care", "Bakım gerekli")
+        }
+    }
+    var symbol: String {
+        switch self { case .unknown: "questionmark.circle"; case .healthy: "heart.fill"; case .watching: "eye"; case .needsCare: "exclamationmark.circle" }
+    }
+}
+struct GardenActivity: Identifiable {
+    let plant: Plant
+    let event: CareEvent
+    var id: UUID { event.id }
+}
+struct GardenInsights {
+    struct Bucket: Identifiable {
+        let date: Date
+        var count: Int = 0
+        var ml: Double = 0
+        var id: Date { date }
+    }
+    struct Group: Identifiable {
+        let title: String
+        let count: Int
+        var id: String { title }
+    }
+    let activities: [GardenActivity]
+    let buckets: [Bucket]
+    let groups: [Group]
+    let rooms: [Group]
+    let waterings: Int
+    let waterML: Double
+    let measured: Int
+    let photos: Int
+    let active: Int
+    let monthly: Int
+    init(plants: [Plant], period: Int, now: Date = Date(), calendar: Calendar = .current) {
+        let today = calendar.startOfDay(for: now)
+        let month = calendar.dateInterval(of: .month, for: now)?.start ?? today
+        let start = period > 0 ? (calendar.date(byAdding: .day, value: -(period - 1), to: today) ?? today) : Date.distantPast
+        let all = plants.flatMap { p in p.events.filter { $0.date <= now }.map { GardenActivity(plant: p, event: $0) } }
+        func isCare(_ event: CareEvent) -> Bool { event.kind == .watering || event.kind == .custom || CarePlan.kinds.contains(event.kind) }
+        func ml(_ event: CareEvent) -> Double? {
+            guard event.kind == .watering, let amount = Double(event.note), amount.isFinite, (0.1...100000).contains(amount) else { return nil }
+            return amount
+        }
+        let scoped = all.filter { $0.event.date >= start }
+        let care = scoped.filter { isCare($0.event) }
+        activities = scoped.sorted { $0.event.date > $1.event.date }
+        waterings = care.filter { $0.event.kind == .watering }.count
+        let amounts = care.compactMap { ml($0.event) }
+        measured = amounts.count; waterML = amounts.reduce(0,+)
+        photos = scoped.filter { $0.event.photo != nil }.count
+        let live = plants.filter(\.isActive)
+        active = live.count
+        monthly = all.filter { $0.event.date >= month && isCare($0.event) }.count
+        groups = Dictionary(grouping: care, by: { $0.event.kind }).map { Group(title: $0.key.title, count: $0.value.count) }.sorted { $0.count > $1.count }
+        rooms = Dictionary(grouping: live, by: { $0.room.isEmpty ? L("No room", "Oda belirtilmedi") : $0.room }).map { Group(title: $0.key, count: $0.value.count) }.sorted { $0.count > $1.count }
+        var byDate: [Date: Bucket] = [:]
+        if period > 0 {
+            for i in 0..<period {
+                if let d = calendar.date(byAdding: .day, value: i, to: start) { byDate[d] = Bucket(date: d) }
+            }
+        }
+        for entry in care {
+            let day = period == 0 ? (calendar.dateInterval(of: .month, for: entry.event.date)?.start ?? calendar.startOfDay(for: entry.event.date)) : calendar.startOfDay(for: entry.event.date)
+            var bucket = byDate[day] ?? Bucket(date: day)
+            bucket.count += 1; bucket.ml += ml(entry.event) ?? 0
+            byDate[day] = bucket
+        }
+        buckets = byDate.values.sorted { $0.date < $1.date }
+    }
+}
+extension CareUnits {
+    static func volume(_ ml: Double) -> String {
+        american ? (ml / 3785.411784).formatted(.number.precision(.fractionLength(0...2))) + " gal" : (ml / 1000).formatted(.number.precision(.fractionLength(0...2))) + " L"
+    }
+    static func temperature(_ c: Double) -> String {
+        (american ? c * 1.8 + 32 : c).formatted(.number.precision(.fractionLength(0...0))) + (american ? " °F" : " °C")
+    }
+}
+extension Species {
+    // RHS sources are documented in docs/CARE-SOURCES.md. Only these entries have a specific source.
+    var verifiedSoil: String? {
+        switch id {
+        case "monstera": L("A draining, mildly acidic to neutral potting mix; let it approach dryness before watering.", "Geçirgen, hafif asidik veya nötr saksı harcı; sulamadan önce kuruluğa yaklaşmasını bekle.")
+        case "orchid": L("Open orchid bark mix rather than ordinary potting soil.", "Normal saksı toprağı yerine havadar orkide kabuğu karışımı.")
+        default: nil
+        }
+    }
+    var verifiedTemperature: String? {
+        let minimum: Double
+        switch id {
+        case "peace","philodendron","snake","rex": minimum = 13
+        case "calathea","maranta": minimum = 15
+        case "orchid": minimum = 18
+        default: return nil
+        }
+        return L("Outdoor summer nights: keep above ", "Yazın dış mekânda gece sıcaklığı şu değerin üzerinde olsun: ") + CareUnits.temperature(minimum)
+    }
 }

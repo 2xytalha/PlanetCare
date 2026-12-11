@@ -15,12 +15,11 @@ import AVFoundation
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("appLanguage") private var language = "system"
-    @AppStorage("accentTheme") private var accentTheme = "forest"
     @AppStorage("careUnits") private var units = "metric"
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store)
-                .id(language + accentTheme + units)
+                .id(language + units)
                 .environment(\.locale, Locale(identifier: AppLanguage.code))
                 .environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight)
                 .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
@@ -28,27 +27,47 @@ import AVFoundation
         }
     }
 }
-let forest = Color(red: 0.10, green: 0.27, blue: 0.20)
-var leaf: Color {
-    let selected = UserDefaults.standard.string(forKey: "accentTheme") ?? "forest"
-    return Color(uiColor: UIColor { traits in
-        let dark = traits.userInterfaceStyle == .dark
-        switch selected {
-        case "ocean": return dark ? UIColor(red: 0.52, green: 0.81, blue: 0.91, alpha: 1) : UIColor(red: 0.11, green: 0.36, blue: 0.52, alpha: 1)
-        case "terracotta": return dark ? UIColor(red: 0.96, green: 0.67, blue: 0.51, alpha: 1) : UIColor(red: 0.58, green: 0.26, blue: 0.15, alpha: 1)
-        case "plum": return dark ? UIColor(red: 0.85, green: 0.68, blue: 0.91, alpha: 1) : UIColor(red: 0.43, green: 0.26, blue: 0.51, alpha: 1)
-        default: return dark ? UIColor(red: 0.64, green: 0.81, blue: 0.66, alpha: 1) : UIColor(red: 0.18, green: 0.39, blue: 0.27, alpha: 1)
-        }
-    })
+let forest = Color(red: 0.24, green: 0.40, blue: 0.29)
+let cream = Color(red: 0.98, green: 0.96, blue: 0.91)
+let leaf = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark ? UIColor(red: 0.68, green: 0.81, blue: 0.66, alpha: 1) : UIColor(red: 0.24, green: 0.40, blue: 0.29, alpha: 1)
+})
+let gardenBackground = Color(uiColor: UIColor { traits in
+    traits.userInterfaceStyle == .dark ? UIColor(red: 0.09, green: 0.13, blue: 0.11, alpha: 1) : UIColor(red: 0.98, green: 0.96, blue: 0.92, alpha: 1)
+})
+struct GardenCard<Content: View>: View {
+    var tint: Color = .clear
+    @ViewBuilder var content: Content
+    var body: some View {
+        content.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background { RoundedRectangle(cornerRadius: 24).fill(Color(uiColor: .secondarySystemGroupedBackground)).overlay { RoundedRectangle(cornerRadius: 24).fill(tint.opacity(0.12)) } }
+    }
 }
-let cream = Color(red: 0.96, green: 0.95, blue: 0.89)
+struct GardenGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        } else { content.background(.regularMaterial, in: Capsule()) }
+        #else
+        content.background(.regularMaterial, in: Capsule())
+        #endif
+    }
+}
+struct BrandMark: View {
+    var size: CGFloat = 48
+    var body: some View {
+        Image("NurtureHeart").resizable().renderingMode(.template).foregroundStyle(leaf).scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var store: PlantStore
     @AppStorage("hasOnboardedV2") private var hasOnboarded = false
     var body: some View {
         TabView {
-            TodayView().tabItem { Label(L("Today", "Bugün"), systemImage: "sun.max") }
-            CollectionView().tabItem { Label(L("My plants", "Bitkilerim"), systemImage: "leaf") }
+            TodayView().tabItem { Label(L("Today", "Bugün"), systemImage: "house.fill") }
+            CollectionView().tabItem { Label(L("My plants", "Bitkilerim"), systemImage: "leaf.fill") }
             ScheduleView().tabItem { Label(L("Calendar", "Takvim"), systemImage: "calendar") }
             SettingsView().tabItem { Label(L("Settings", "Ayarlar"), systemImage: "gearshape") }
         }
@@ -63,7 +82,7 @@ struct PlantThumb: View {
     var size: CGFloat = 60
     var body: some View {
         Group {
-            if let img = store.image(photo) { Image(uiImage: img).resizable().scaledToFill() }
+            if let img = store.image(photo, thumbnail: true) { Image(uiImage: img).resizable().scaledToFill() }
             else { ZStack { RoundedRectangle(cornerRadius: 14).fill(leaf.opacity(0.13)); Image(systemName: "leaf.fill").font(.system(size: size * 0.35)).foregroundStyle(leaf) } }
         }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 14))
     }
@@ -76,7 +95,7 @@ struct PlantRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(plant.name).font(.headline)
                 Text(plant.room.isEmpty ? L("No room", "Oda belirtilmedi") : plant.room).font(.subheadline).foregroundStyle(.secondary)
-                Text(plant.isDue() ? L("Check the soil", "Toprağını kontrol et") : plant.nextCheck.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(plant.isDue() ? Color.orange : leaf)
+                Text(plant.paused() ? L("Paused", "Duraklatıldı") : plant.isDue() ? L("Check the soil", "Toprağını kontrol et") : plant.scheduled(plant.nextCheck).formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(plant.isDue() ? Color.orange : leaf)
             }
             Spacer()
         }.padding(.vertical, 4)
@@ -84,157 +103,174 @@ struct PlantRow: View {
 }
 struct TodayView: View {
     @EnvironmentObject var store: PlantStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var add = false
     @State private var selected: Plant?
     @State private var bulk = false
-    @AppStorage("dashboardStats") private var dashboardStats = true
+    @State private var search = false
+    @State private var scan = false
+    @State private var library = false
+    @State private var photo = false
     @AppStorage("dashboardUpcoming") private var dashboardUpcoming = true
-    @AppStorage("dashboardStreak") private var dashboardStreak = true
     private var otherDue: [PlannedCare] {
-        store.activePlants.flatMap { plant in
+        store.activePlants.filter { !$0.paused() }.flatMap { plant in
             (plant.carePlans ?? []).filter { $0.isDue() }.map { PlannedCare(plant: plant, plan: $0) }
         }.sorted { $0.plan.next < $1.plan.next }
     }
-    private var upcoming: [Plant] { Array(store.activePlants.filter { !$0.isDue() }.sorted { $0.nextCheck < $1.nextCheck }.prefix(4)) }
-    private var wateredToday: Int {
-        store.activePlants.filter { p in p.events.contains { $0.kind == .watering && Calendar.current.isDateInToday($0.date) } }.count
+    private var customDue: [Plant] { store.activePlants.filter { !$0.paused() && ($0.customTasks ?? []).contains { $0.isDue() } } }
+    private var upcoming: [Plant] { Array(store.activePlants.filter { !$0.isDue() && !$0.paused() }.sorted { $0.nextCheck < $1.nextCheck }.prefix(4)) }
+    private var recent: [GardenActivity] {
+        Array(store.plants.flatMap { p in p.events.map { GardenActivity(plant: p, event: $0) } }.sorted { $0.event.date > $1.event.date }.prefix(3))
     }
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        Text(L("Make room for growth.", "Büyümeye yer aç.")).font(.system(.largeTitle, design: .serif, weight: .semibold))
-                        Text(L("A little care, every day.", "Her gün biraz ilgi.")).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    VStack(alignment: .leading, spacing: 16) {
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(L("YOUR CARE ROUND", "BUGÜNKÜ BAKIM")).font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(cream.opacity(0.8))
-                                Text("\(store.due.count)").font(.system(size: 56, weight: .medium, design: .rounded)).contentTransition(.numericText())
-                                Text(L("Soil checks due", "Toprak kontrolü bekliyor")).font(.subheadline)
-                            }
-                            Spacer(minLength: 8)
-                            Image(systemName: store.due.isEmpty ? "leaf.circle" : "drop.fill").font(.system(size: 52, weight: .ultraLight)).foregroundStyle(cream).accessibilityHidden(true)
+                LazyVStack(alignment: .leading, spacing: 20) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.subheadline).foregroundStyle(.secondary)
+                            Text(L("Let's grow together.", "Birlikte büyüyelim.")).font(.system(.largeTitle, design: .rounded, weight: .bold))
+                            Text(L("A little care, a little joy.", "Biraz bakım, biraz mutluluk.")).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        Divider().overlay(.white.opacity(0.15))
-                        Text(store.due.isEmpty ? L("Enjoy a quiet moment with your plants.", "Bitkilerinle sakin bir anın tadını çıkar.") : L("Check the soil first. Water only when needed.", "Önce toprağı kontrol et. Yalnızca ihtiyaç varsa sula.")).font(.subheadline).foregroundStyle(cream)
+                        Spacer(minLength: 0); BrandMark(size: 56)
                     }
-                    .padding(24).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
-                    .background { RoundedRectangle(cornerRadius: 28).fill(LinearGradient(colors: [forest, Color(red: 0.20, green: 0.39, blue: 0.27)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
-                    .accessibilityElement(children: .combine)
+                    hero
+                    overview
+                    Text(L("Quick actions", "Hızlı işlemler")).font(.title2.bold())
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76))], spacing: 10) {
+                        quick("plus", L("Add plant", "Bitki ekle")) { add = true }
+                        quick("camera", L("Photo", "Fotoğraf")) { photo = true }
+                        quick("qrcode.viewfinder", L("Scan", "Tara")) { scan = true }
+                        quick("book.closed", L("Guide", "Rehber")) { library = true }
+                    }
                     if store.vacationActive, let until = store.vacationUntil {
                         NavigationLink { VacationView() } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "suitcase.rolling.fill").font(.title2).foregroundStyle(leaf)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(L("Vacation mode", "Tatil modu")).font(.headline)
-                                    Text(L("Reminders resume ", "Bildirimler şu tarihte başlar: ") + until.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                            }.padding(15).background(.background, in: RoundedRectangle(cornerRadius: 18))
+                            GardenCard(tint: .orange) {
+                                Label(L("Vacation mode", "Tatil modu") + " · " + until.formatted(date: .abbreviated, time: .omitted), systemImage: "suitcase.rolling").font(.subheadline.bold()).foregroundStyle(.primary)
+                            }
                         }.buttonStyle(.plain)
                     }
-                    HStack(spacing: 12) {
-                        metric(L("My plants", "Bitkilerim"), value: store.activePlants.count, symbol: "leaf")
-                        metric(L("Watered today", "Bugün sulanan"), value: wateredToday, symbol: "checkmark.circle")
-                    }
-                    if dashboardStreak && !store.activePlants.isEmpty {
-                        NavigationLink { StreakView() } label: { Label(L("Care streak and milestones", "Bakım serisi ve başarılar"), systemImage: "flame").font(.headline).foregroundStyle(leaf).padding(15).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 18)) }
-                    }
-                    if dashboardStats && !store.plants.isEmpty {
-                        NavigationLink { GardenStatsView() } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "chart.bar.xaxis").font(.title2).foregroundStyle(leaf)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(L("Garden statistics", "Bahçe istatistikleri")).font(.headline).foregroundStyle(.primary)
-                                    Text(L("See your care over time", "Bakım geçmişini analiz et")).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                            }.padding(15).background(.background, in: RoundedRectangle(cornerRadius: 18))
-                        }.buttonStyle(.plain)
-                    }
-                    let customDue = store.activePlants.filter { ($0.customTasks ?? []).contains { $0.isDue() } }
-                    if !customDue.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L("Custom care due", "Bekleyen özel bakımlar")).font(.title2.bold())
-                            ForEach(customDue) { plant in
-                                Button { selected = plant } label: { Label(plant.name, systemImage: "checklist").padding(12).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 18)) }.buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    if !otherDue.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L("Other care due", "Diğer bakım kontrolleri")).font(.title2.bold())
-                            ForEach(otherDue) { item in
-                                Button { selected = item.plant } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: item.plan.kind.symbol).font(.title3).foregroundStyle(leaf).frame(width: 36)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(item.plan.title).font(.headline)
-                                            Text(item.plant.name).font(.subheadline).foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                                    }.padding(14).background(.background, in: RoundedRectangle(cornerRadius: 18))
-                                }.buttonStyle(.plain)
-                            }
+                    let pinned = store.activePlants.filter { $0.pinned == true }
+                    if !pinned.isEmpty {
+                        Text(L("Pinned plants", "Sabitlenen bitkiler")).font(.title2.bold())
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) { ForEach(pinned) { plant in
+                                Button { selected = plant } label: { PlantTile(plant: plant).frame(width: 150) }.buttonStyle(.plain)
+                            } }
                         }
                     }
                     if store.activePlants.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L("Your garden starts here", "Bahçen burada başlıyor")).font(.title2.bold())
-                            Text(L("Add your first plant and build a care routine that suits it.", "İlk bitkini ekle ve ona uygun bir bakım düzeni oluştur.")).font(.subheadline).foregroundStyle(.secondary)
-                            Button { add = true } label: { Label(L("Add my first plant", "İlk bitkimi ekle"), systemImage: "plus").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8) }.buttonStyle(.borderedProminent)
-                        }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 22))
+                        GardenCard(tint: leaf) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                BrandMark(size: 48)
+                                Text(L("Your garden starts here", "Bahçen burada başlıyor")).font(.title2.bold())
+                                Text(L("Add your first plant and build a care routine that suits it.", "İlk bitkini ekle ve ona uygun bir bakım düzeni oluştur.")).foregroundStyle(.secondary)
+                                Button(L("Add my first plant", "İlk bitkimi ekle")) { add = true }.buttonStyle(.borderedProminent)
+                            }
+                        }
                     } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text(L("Needs attention", "İlgi bekleyenler")).font(.title2.bold())
-                                Spacer()
-                                if !store.due.isEmpty { Button { bulk = true } label: { Image(systemName: "checklist").font(.title3) }.accessibilityLabel(L("Log multiple waterings", "Toplu sulama kaydet")) }
-                            }
-                            if store.due.isEmpty {
-                                Label(L("All caught up for today", "Bugün tüm kontroller tamam"), systemImage: "checkmark.seal.fill").font(.subheadline.weight(.medium)).foregroundStyle(leaf).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 18))
-                            } else {
-                                ForEach(store.due) { p in plantCard(p) }
-                            }
+                        HStack {
+                            Text(L("Needs attention", "İlgi bekleyenler")).font(.title2.bold())
+                            Spacer()
+                            if !store.due.isEmpty { Button { bulk = true } label: { Image(systemName: "checklist").padding(12).modifier(GardenGlass()) }.accessibilityLabel(L("Log multiple waterings", "Toplu sulama kaydet")) }
+                        }
+                        if store.due.isEmpty && otherDue.isEmpty && customDue.isEmpty {
+                            GardenCard(tint: leaf) { Label(L("All caught up for today", "Bugün tüm kontroller tamam"), systemImage: "checkmark.seal").foregroundStyle(leaf) }
+                        }
+                        ForEach(store.due) { plantCard($0) }
+                        ForEach(otherDue) { item in
+                            Button { selected = item.plant } label: {
+                                GardenCard(tint: .orange) {
+                                    Label(item.plant.name + " · " + item.plan.title, systemImage: item.plan.kind.symbol).foregroundStyle(.primary)
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                        ForEach(customDue) { plant in
+                            Button { selected = plant } label: {
+                                GardenCard(tint: .orange) { Label(plant.name + " · " + L("Custom care due", "Bekleyen özel bakımlar"), systemImage: "checklist").foregroundStyle(.primary) }
+                            }.buttonStyle(.plain)
                         }
                         if dashboardUpcoming && !upcoming.isEmpty {
+                            Text(L("Coming up", "Yaklaşan kontroller")).font(.title2.bold())
+                            ForEach(upcoming) { plantCard($0) }
+                        }
+                    }
+                    if !recent.isEmpty {
+                        Text(L("Recent activity", "Son bakım hareketleri")).font(.title2.bold())
+                        GardenCard {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text(L("Coming up", "Yaklaşan kontroller")).font(.title2.bold())
-                                ForEach(upcoming) { p in plantCard(p) }
+                                ForEach(recent) { item in
+                                    Button { selected = item.plant } label: { CareEventRow(event: item.event, plantName: item.plant.name) }.buttonStyle(.plain)
+                                }
                             }
                         }
-                        Button { add = true } label: { Label(L("Add a plant", "Bitki ekle"), systemImage: "plus").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8) }.buttonStyle(.bordered)
                     }
-                }.padding(20)
-            }.background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(L("Today", "Bugün")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { add = true } label: { Image(systemName: "plus.circle.fill").font(.title2) }.accessibilityLabel(L("Add plant", "Bitki ekle")) } }
+                }.padding(18)
+            }.background(gardenBackground)
+            .navigationTitle("Nurturia").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { search = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel(L("Search", "Ara")) } }
             .sheet(isPresented: $add) { PlantEditor(plant: nil) }
             .sheet(isPresented: $bulk) { BulkCareView() }
+            .sheet(isPresented: $search) { NavigationStack { GardenSearchView() } }
+            .sheet(isPresented: $scan) { NavigationStack { PlantLabelScanner() } }
+            .sheet(isPresented: $library) { NavigationStack { LibraryView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done", "Bitti")) { library = false } } } } }
+            .sheet(isPresented: $photo) { NavigationStack { QuickPhotoView() } }
             .sheet(item: $selected) { p in NavigationStack { PlantDetail(id: p.id).toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Done", "Bitti")) { selected = nil } } } } }
-            .animation(.easeInOut(duration: 0.22), value: store.due.count)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: store.due.count)
         }
     }
-    private func metric(_ label: String, value: Int, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(leaf)
-            Text("\(value)").font(.system(.title, design: .rounded, weight: .semibold)).contentTransition(.numericText())
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 19)).accessibilityElement(children: .combine)
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(L("YOUR CARE ROUND", "BUGÜNKÜ BAKIM")).font(.caption.weight(.semibold)).tracking(1.3)
+                    Text("\(store.due.count)").font(.system(.largeTitle, design: .rounded, weight: .heavy)).contentTransition(.numericText())
+                    Text(L("Soil checks due", "Toprak kontrolü bekliyor")).font(.headline)
+                }
+                Spacer()
+                Image(systemName: "heart.circle.fill").font(.system(size: 54)).foregroundStyle(cream.opacity(0.85)).accessibilityHidden(true)
+            }
+            Text(L("Check the soil first. Water only when needed.", "Önce toprağı kontrol et. Yalnızca ihtiyaç varsa sula.")).font(.subheadline)
+            if let first = store.due.first {
+                Button { selected = first } label: { Label(L("Start care", "Bakıma başla"), systemImage: "arrow.right").font(.headline).frame(maxWidth: .infinity).padding(12).modifier(GardenGlass()) }.buttonStyle(.plain)
+            }
+        }.padding(22).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
+            .background { RoundedRectangle(cornerRadius: 30).fill(LinearGradient(colors: [forest, Color(red: 0.32, green: 0.48, blue: 0.32)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
     }
-    private func plantCard(_ p: Plant) -> some View {
-        Button { selected = p } label: {
-            HStack { PlantRow(plant: p); Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
-                .padding(12).background(.background, in: RoundedRectangle(cornerRadius: 18))
+    private var overview: some View {
+        let stats = GardenInsights(plants: store.plants, period: 7)
+        return NavigationLink { GardenStatsView() } label: {
+            GardenCard(tint: leaf) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text(L("Your garden at a glance", "Bahçen bir bakışta")).font(.headline)
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(leaf)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 85))], spacing: 8) {
+                        GardenMetric(title: L("My plants", "Bitkilerim"), value: "\(stats.active)", symbol: "leaf.fill", tint: leaf)
+                        GardenMetric(title: L("Care · 7 days", "Bakım · 7 gün"), value: "\(stats.buckets.reduce(0) { $0 + $1.count })", symbol: "checkmark.circle", tint: .orange)
+                        GardenMetric(title: L("Water · 7 days", "Su · 7 gün"), value: CareUnits.volume(stats.waterML), symbol: "drop.fill", tint: .blue)
+                    }
+                    Label(L("Garden statistics", "Bahçe istatistikleri"), systemImage: "chart.bar.xaxis").font(.subheadline.bold()).foregroundStyle(leaf)
+                }.foregroundStyle(.primary)
+            }
         }.buttonStyle(.plain)
     }
+    private func quick(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: symbol).font(.title2).foregroundStyle(leaf).frame(width: 48, height: 48).modifier(GardenGlass())
+                Text(label).font(.caption.weight(.medium)).multilineTextAlignment(.center).foregroundStyle(.primary)
+            }.frame(maxWidth: .infinity)
+        }.buttonStyle(.plain)
+    }
+    private func plantCard(_ p: Plant) -> some View {
+        Button { selected = p } label: { GardenCard { HStack { PlantRow(plant: p); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) } } }.buttonStyle(.plain)
+    }
 }
+
+
 struct CollectionView: View {
     @EnvironmentObject var store: PlantStore
     @State private var scanLabel = false
@@ -244,9 +280,11 @@ struct CollectionView: View {
     @AppStorage("collectionGrid") private var grid = true
     @AppStorage("collectionSort") private var sort = "manual"
     @State private var dueOnly = false
+    @State private var favoriteOnly = false
+    @State private var bulkSchedule = false
     private var rooms: [String] { Array(Set(store.activePlants.map(\.room).filter { !$0.isEmpty })).sorted() }
     private var filtered: [Plant] {
-        let values = store.activePlants.filter { p in (!dueOnly || p.isDue()) && (room == nil || p.room == room) && (query.isEmpty || [p.name,p.species,p.room].contains { $0.localizedCaseInsensitiveContains(query) }) }
+        let values = store.activePlants.filter { p in (!dueOnly || p.isDue()) && (!favoriteOnly || p.favorite == true) && (room == nil || p.room == room) && p.matches(query) }
         switch sort {
         case "name": return values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case "due": return values.sorted { $0.nextCheck < $1.nextCheck }
@@ -268,19 +306,19 @@ struct CollectionView: View {
                                 }
                             }
                         }.padding(16)
-                    }.background(Color(uiColor: .systemGroupedBackground))
+                    }.background(gardenBackground)
                 } else {
                     List {
                         if !rooms.isEmpty { roomPicker }
                         if filtered.isEmpty { empty }
                         ForEach(filtered) { p in NavigationLink { PlantDetail(id: p.id) } label: { PlantRow(plant: p) } }
-                            .onMove(perform: room == nil && query.isEmpty && sort == "manual" && !dueOnly ? { store.moveActive(from: $0, to: $1) } : nil)
+                            .onMove(perform: room == nil && query.isEmpty && sort == "manual" && !dueOnly && !favoriteOnly ? { store.moveActive(from: $0, to: $1) } : nil)
                     }
                 }
             }.navigationTitle(L("My plants", "Bitkilerim"))
                 .searchable(text: $query, prompt: L("Search plants", "Bitki ara"))
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { if !grid && room == nil && query.isEmpty && sort == "manual" && !dueOnly { EditButton() } }
+                    ToolbarItem(placement: .topBarLeading) { if !grid && room == nil && query.isEmpty && sort == "manual" && !dueOnly && !favoriteOnly { EditButton() } }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Menu {
                             Picker(L("Sort", "Sırala"), selection: $sort) {
@@ -290,6 +328,8 @@ struct CollectionView: View {
                                 Text(L("Newest", "En yeni")).tag("new")
                             }
                             Toggle(L("Due only", "Yalnızca bekleyenler"), isOn: $dueOnly)
+                            Toggle(L("Favorites", "Favoriler"), isOn: $favoriteOnly)
+                            Button(L("Bulk schedule", "Toplu plan düzenleme")) { bulkSchedule = true }
                         } label: { Image(systemName: "line.3.horizontal.decrease.circle") }.accessibilityLabel(L("Sort and filter", "Sırala ve filtrele"))
                         Button { scanLabel = true } label: { Image(systemName: "qrcode.viewfinder").font(.title3) }.accessibilityLabel(L("Scan plant label", "Bitki etiketi tara"))
                         Button { grid.toggle() } label: { Image(systemName: grid ? "list.bullet" : "square.grid.2x2") }.accessibilityLabel(grid ? L("List view", "Liste görünümü") : L("Grid view", "Kart görünümü"))
@@ -297,6 +337,7 @@ struct CollectionView: View {
                     }
                 }.sheet(isPresented: $add) { PlantEditor(plant: nil) }
                 .sheet(isPresented: $scanLabel) { NavigationStack { PlantLabelScanner() } }
+                .sheet(isPresented: $bulkSchedule) { NavigationStack { BulkScheduleView() } }
         }
     }
     private var roomPicker: some View {
@@ -316,14 +357,15 @@ struct PlantTile: View {
         VStack(alignment: .leading, spacing: 9) {
             ZStack(alignment: .bottomLeading) {
                 GeometryReader { geo in
-                    if let photo = store.image(plant.photo) { Image(uiImage: photo).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped() }
+                    if let photo = store.image(plant.photo, thumbnail: true) { Image(uiImage: photo).resizable().scaledToFill().frame(width: geo.size.width, height: geo.size.height).clipped() }
                     else { ZStack { Rectangle().fill(leaf.opacity(0.13)); Image(systemName: "leaf.fill").font(.system(size: 46, weight: .light)).foregroundStyle(leaf) } }
                 }.frame(height: 130)
                 if plant.isDue() { Label(L("Check", "Kontrol et"), systemImage: "drop").font(.caption2.weight(.semibold)).padding(7).background(.regularMaterial, in: Capsule()).padding(8) }
             }.clipShape(RoundedRectangle(cornerRadius: 15))
-            Text(plant.name).font(.headline).lineLimit(2)
+            HStack { Text(plant.name).font(.headline).lineLimit(2); Spacer(minLength: 0); if plant.favorite == true { Image(systemName: "heart.fill").foregroundStyle(leaf).accessibilityLabel(L("Favorite", "Favori")) } }
             Text(plant.room.isEmpty ? (plant.species.isEmpty ? L("My plant", "Bitkim") : plant.species) : plant.room).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(plant.nextCheck.formatted(date: .abbreviated, time: .omitted)).font(.caption2.weight(.medium)).foregroundStyle(leaf)
+            Text(plant.paused() ? L("Paused", "Duraklatıldı") : plant.scheduled(plant.nextCheck).formatted(date: .abbreviated, time: .omitted)).font(.caption2.weight(.medium)).foregroundStyle(leaf)
+            if plant.status != .unknown { Label(plant.status.title, systemImage: plant.status.symbol).font(.caption2).foregroundStyle(.secondary) }
         }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 21)).accessibilityElement(children: .combine)
     }
 }
@@ -406,6 +448,7 @@ struct PlantDetail: View {
     @State private var journalCamera = false
     @State private var postponeEditor = false
     @State private var postponeDays = 1
+    @State private var profile = false
     var body: some View {
         Group {
             if let p = store.plant(id) {
@@ -421,6 +464,13 @@ struct PlantDetail: View {
                             }.foregroundStyle(.primary)
                         }
                         if !p.notes.isEmpty { Text(p.notes).font(.subheadline) }
+                        HStack { Label(p.status.title, systemImage: p.status.symbol).font(.subheadline).foregroundStyle(leaf); Spacer(); if p.favorite == true { Image(systemName: "heart.fill").foregroundStyle(leaf) }; if p.pinned == true { Image(systemName: "pin.fill").foregroundStyle(leaf) } }
+                        if let purchase = p.purchasedAt { LabeledContent(L("Purchase date", "Satın alma tarihi"), value: purchase.formatted(date: .abbreviated, time: .omitted)) }
+                        if let tags = p.personalTags, !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                        if p.paused(), let until = p.pausedUntil { Label(L("Paused until", "Duraklatıldı:") + " " + until.formatted(date: .abbreviated, time: .omitted), systemImage: "pause.circle").foregroundStyle(.orange) }
+                        Button { profile = true } label: { Label(L("Plant profile", "Bitki profili"), systemImage: "slider.horizontal.3") }
+                        NavigationLink { GardenStatsView(plantID: id) } label: { Label(L("Plant statistics", "Bitki istatistikleri"), systemImage: "chart.bar.xaxis") }
+                        NavigationLink { PlantShareView(plant: p) } label: { Label(L("Share plant card", "Bitki kartını paylaş"), systemImage: "square.and.arrow.up") }
                     }
                     if !p.isActive {
                         Section {
@@ -434,7 +484,7 @@ struct PlantDetail: View {
                     }
                     if p.isActive {
                     Section(L("Watering", "Sulama")) {
-                        LabeledContent(L("Next soil check", "Sonraki toprak kontrolü"), value: p.nextCheck.formatted(date: .abbreviated, time: .omitted))
+                        LabeledContent(L("Next soil check", "Sonraki toprak kontrolü"), value: p.scheduled(p.nextCheck).formatted(date: .abbreviated, time: .omitted))
                         LabeledContent(L("Last watered", "Son sulama"), value: p.lastWatered?.formatted(date: .abbreviated, time: .omitted) ?? L("Not recorded", "Kayıt yok"))
                         LabeledContent(L("Check interval", "Kontrol aralığı"), value: L("\(p.interval) days", "\(p.interval) gün"))
                         if p.seasonalMode == "north" || p.seasonalMode == "south" {
@@ -454,8 +504,8 @@ struct PlantDetail: View {
                         ForEach(p.carePlans ?? []) { plan in
                             VStack(alignment: .leading, spacing: 9) {
                                 Label(plan.title, systemImage: plan.kind.symbol).font(.headline)
-                                Text(plan.next.formatted(date: .abbreviated, time: .omitted)).font(.subheadline).foregroundStyle(plan.isDue() ? Color.orange : Color.secondary)
-                                if plan.isDue() {
+                                Text(p.scheduled(plan.next).formatted(date: .abbreviated, time: .omitted)).font(.subheadline).foregroundStyle(plan.isDue() && !p.paused() ? Color.orange : Color.secondary)
+                                if plan.isDue() && !p.paused() {
                                     HStack {
                                         Button(L("Record care", "Bakımı kaydet")) { store.care(id, kind: plan.kind) }.buttonStyle(.borderedProminent)
                                         Button(L("Check in 7 days", "7 gün ertele")) { store.deferCare(id, kind: plan.kind, days: 7) }.buttonStyle(.bordered)
@@ -469,7 +519,7 @@ struct PlantDetail: View {
                         ForEach(p.customTasks ?? []) { task in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(task.title).font(.headline)
-                                Text(task.next.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(task.isDue() ? Color.orange : Color.secondary)
+                                Text(p.scheduled(task.next).formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(task.isDue() && !p.paused() ? Color.orange : Color.secondary)
                                 Button(L("Record care", "Bakımı kaydet")) { store.completeCustom(id, taskID: task.id) }.buttonStyle(.bordered)
                             }
                         }
@@ -527,6 +577,7 @@ struct PlantDetail: View {
                     .sheet(isPresented: $edit) { PlantEditor(plant: p) }
                     .sheet(isPresented: $editingPlan) { CarePlanEditor(plant: p) }
                     .sheet(isPresented: $historyEditor) { NavigationStack { CareHistoryEditor(plantID: id) } }
+                    .sheet(isPresented: $profile) { NavigationStack { PlantProfileEditor(plant: p) } }
                     .sheet(isPresented: $customEditor) { NavigationStack { CustomTaskEditor(plantID: id) } }
                     .sheet(isPresented: $journalCamera) { GardenCamera { image in
                         if let data = image.jpegData(compressionQuality: 0.9) { store.addJournalPhoto(id, data: data) }; journalCamera = false
@@ -583,13 +634,13 @@ struct PlantDetail: View {
 struct ScheduleView: View {
     @EnvironmentObject var store: PlantStore
     @State private var date = Date()
-    private var planned: [Plant] { store.activePlants.filter { Calendar.current.isDate($0.nextCheck, inSameDayAs: date) || (Calendar.current.isDateInToday(date) && $0.isDue()) } }
+    private var planned: [Plant] { store.activePlants.filter { Calendar.current.isDate($0.scheduled($0.nextCheck), inSameDayAs: date) || (Calendar.current.isDateInToday(date) && $0.isDue()) } }
     private struct Entry: Identifiable { let plant: Plant; let event: CareEvent; var id: UUID { event.id } }
     private var history: [Entry] { store.plants.flatMap { p in p.events.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }.map { Entry(plant: p, event: $0) } }.sorted { $0.event.date > $1.event.date } }
     var body: some View {
         NavigationStack {
             List {
-                DatePicker(L("Date", "Tarih"), selection: $date, displayedComponents: .date).datePickerStyle(.graphical)
+                Section { VStack(alignment: .leading, spacing: 10) { Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.title2.bold()).foregroundStyle(leaf); DatePicker(L("Date", "Tarih"), selection: $date, displayedComponents: .date).datePickerStyle(.graphical); Label(L("Scheduled soil checks", "Planlanan toprak kontrolleri") + " · \(planned.count)", systemImage: "drop").font(.subheadline) } }
                 Section(L("Scheduled soil checks", "Planlanan toprak kontrolleri")) {
                     if planned.isEmpty { Text(L("No scheduled checks", "Planlanan kontrol yok")).foregroundStyle(.secondary) }
                     ForEach(planned) { p in NavigationLink { PlantDetail(id: p.id) } label: { PlantRow(plant: p) } }
@@ -597,7 +648,7 @@ struct ScheduleView: View {
                 Section(L("Other care plans", "Diğer bakım planları")) {
                     ForEach(store.activePlants.flatMap { plant in
                         (plant.carePlans ?? []).filter { plan in
-                            Calendar.current.isDate(plan.next, inSameDayAs: date) || (Calendar.current.isDateInToday(date) && plan.isDue())
+                            Calendar.current.isDate(plant.scheduled(plan.next), inSameDayAs: date) || (Calendar.current.isDateInToday(date) && plan.isDue() && !plant.paused())
                         }.map { PlannedCare(plant: plant, plan: $0) }
                     }) { item in
                         NavigationLink { PlantDetail(id: item.plant.id) } label: { Label("\(item.plant.name) · \(item.plan.title)", systemImage: item.plan.kind.symbol) }
@@ -605,7 +656,7 @@ struct ScheduleView: View {
                 }
                 Section(L("Custom care", "Özel bakım")) {
                     ForEach(store.activePlants) { plant in
-                        ForEach((plant.customTasks ?? []).filter { Calendar.current.isDate($0.next, inSameDayAs: date) || (Calendar.current.isDateInToday(date) && $0.isDue()) }) { task in
+                        ForEach((plant.customTasks ?? []).filter { Calendar.current.isDate(plant.scheduled($0.next), inSameDayAs: date) || (Calendar.current.isDateInToday(date) && $0.isDue() && !plant.paused()) }) { task in
                             NavigationLink { PlantDetail(id: plant.id) } label: { Label(plant.name + " · " + task.title, systemImage: "checklist") }
                         }
                     }
@@ -616,7 +667,7 @@ struct ScheduleView: View {
                     }
                     .id(Calendar.current.startOfDay(for: date))
                 }
-            }.navigationTitle(L("Calendar", "Takvim"))
+            }.scrollContentBackground(.hidden).background(gardenBackground).navigationTitle(L("Calendar", "Takvim"))
         }
     }
 }
@@ -737,7 +788,7 @@ struct SettingsView: View {
                 #endif
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "0.7.0")
+                    LabeledContent(L("Version", "Sürüm"), value: "0.8.0")
                     NavigationLink {
                         DeveloperView()
                     } label: {
@@ -795,7 +846,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 16) {
             HStack {
-                Text("PlantCare").font(.system(.headline, design: .serif, weight: .semibold)).foregroundStyle(leaf)
+                HStack(spacing: 7) { BrandMark(size: 30); Text("nurturia").font(.system(.title2, design: .rounded, weight: .bold)).foregroundStyle(leaf) }
                 Spacer()
                 Button(L("Skip", "Atla")) { finish() }.font(.subheadline).disabled(requesting)
             }.padding(.horizontal, 24).padding(.top, 16)
@@ -807,7 +858,8 @@ struct OnboardingView: View {
                                 Circle().fill(leaf.opacity(0.10)).frame(width: 230, height: 230)
                                 Circle().strokeBorder(leaf.opacity(0.2), lineWidth: 1).frame(width: 208, height: 208)
                                 Circle().fill(LinearGradient(colors: [forest, Color(red: 0.25, green: 0.46, blue: 0.31)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 180, height: 180)
-                                if UIImage(systemName: symbols[i]) != nil {
+                                if i == 0 { Image("NurtureHeart").resizable().renderingMode(.template).foregroundStyle(cream).scaledToFit().frame(width: 104, height: 104) }
+                                else if UIImage(systemName: symbols[i]) != nil {
                                     Image(systemName: symbols[i]).font(.system(size: 76, weight: .light)).foregroundStyle(cream)
                                 } else {
                                     Text(["🌱", "💧", "🔔"][i]).font(.system(size: 68))
@@ -835,7 +887,7 @@ struct OnboardingView: View {
                 }.buttonStyle(.borderedProminent).tint(leaf).disabled(requesting)
                 if page == 2 { Button(L("Not now", "Şimdi değil")) { finish() }.disabled(requesting).font(.subheadline) }
             }.padding(.horizontal, 24).padding(.bottom, 18)
-        }.background(Color(uiColor: .systemGroupedBackground)).tint(leaf).interactiveDismissDisabled()
+        }.background(gardenBackground).tint(leaf).interactiveDismissDisabled()
     }
     private func finish() { completed = true; dismiss() }
 }
@@ -851,8 +903,10 @@ struct SpeciesGuide: View {
         VStack(alignment: .leading, spacing: 7) {
             Label(species.light, systemImage: "sun.max").font(.caption)
             Label(species.humidity, systemImage: "humidity").font(.caption)
-            Label(species.soil, systemImage: "leaf").font(.caption)
-            Label(species.temperature, systemImage: "thermometer.medium").font(.caption)
+            Label(species.verifiedSoil ?? species.soil, systemImage: "leaf").font(.caption)
+            Label(species.verifiedTemperature ?? species.temperature, systemImage: "thermometer.medium").font(.caption)
+            if species.verifiedSoil != nil || species.verifiedTemperature != nil { Link("RHS", destination: URL(string: "https://www.rhs.org.uk/plants/types/houseplants")!).font(.caption) }
+            else { Text(L("General guidance; species-specific ranges are not verified.", "Genel rehber; türe özel aralıklar doğrulanmadı.")).font(.caption2).foregroundStyle(.secondary) }
             if species.petWarning {
                 Label(L("Toxicity concern for pets", "Evcil hayvanlar için toksisite riski"), systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 Text(L("Keep away from pets. Contact a veterinarian if ingested.", "Evcil hayvanlardan uzak tut. Yutulursa veterinere danış.")).font(.caption).foregroundStyle(.secondary)
@@ -955,10 +1009,12 @@ struct GrowthSummary: View {
 struct GrowthGallery: View {
     @EnvironmentObject var store: PlantStore
     let plantID: UUID
+    @State private var monthOnly = false
     var body: some View {
         ScrollView {
             if let p = store.plant(plantID) {
-                let entries = p.events.filter { $0.photo != nil }.sorted { $0.date > $1.date }
+                let entries = p.events.filter { $0.photo != nil && (!monthOnly || Calendar.current.isDate($0.date, equalTo: Date(), toGranularity: .month)) }.sorted { $0.date > $1.date }
+                Toggle(L("Monthly photos", "Aylık fotoğraflar"), isOn: $monthOnly).padding(.horizontal, 16).padding(.top, 12)
                 if entries.isEmpty {
                     ContentUnavailableView(L("No journal photos", "Günlük fotoğrafı yok"), systemImage: "photo", description: Text(L("Add photos from the plant's care screen.", "Bitkinin bakım ekranından fotoğraf ekle.")))
                 } else {
@@ -978,7 +1034,7 @@ struct GrowthGallery: View {
                     }.padding(16)
                 }
             }
-        }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle(L("Photo timeline", "Fotoğraflı gelişim"))
+        }.background(gardenBackground).navigationTitle(L("Photo timeline", "Fotoğraflı gelişim"))
     }
 }
 
@@ -1041,7 +1097,7 @@ struct BackupView: View {
             }
         }
         .navigationTitle(L("Backup", "Yedekleme"))
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "PlantCare-" + Date().formatted(.iso8601.year().month().day())) { result in
+        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "Nurturia-" + Date().formatted(.iso8601.year().month().day())) { result in
             document = GardenBackupDocument()
             switch result { case .success: message = L("Backup saved.", "Yedek kaydedildi."); showingMessage = true; case .failure(let error): showError(error) }
         }
@@ -1282,8 +1338,8 @@ struct DeveloperView: View {
             Section {
                 VStack(spacing: 9) {
                     ZStack {
-                        Circle().fill(leaf.opacity(0.13)).frame(width: 84, height: 84)
-                        Text("TA").font(.system(.title, design: .rounded, weight: .semibold)).foregroundStyle(leaf)
+                        if let avatar = UIImage(named: "DeveloperAvatar") { Image(uiImage: avatar).resizable().scaledToFill().frame(width: 84, height: 84).clipShape(Circle()) }
+                        else { Circle().fill(leaf.opacity(0.13)).frame(width: 84, height: 84); Text("TA").font(.system(.title, design: .rounded, weight: .semibold)).foregroundStyle(leaf) }
                     }
                     Text("Talha Ateş").font(.title2.bold())
                     Text(L("Independent iOS developer", "Bağımsız iOS geliştiricisi")).font(.subheadline).foregroundStyle(.secondary)
@@ -1318,60 +1374,106 @@ struct DeveloperView: View {
     }
 }
 
+struct GardenMetric: View {
+    let title: String
+    let value: String
+    let symbol: String
+    let tint: Color
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(tint).accessibilityHidden(true)
+            Text(value).font(.system(.title2, design: .rounded, weight: .bold)).minimumScaleFactor(0.65)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 18))
+            .accessibilityElement(children: .combine)
+    }
+}
 struct GardenStatsView: View {
     @EnvironmentObject var store: PlantStore
+    var plantID: UUID? = nil
     @State private var period = 30
     @State private var includeDemo = true
-    private var stats: GardenStatistics { GardenStatistics(plants: store.plants.filter { includeDemo || !$0.isDemo }, days: period) }
+    @State private var selection: Date?
+    private var plants: [Plant] { store.plants.filter { (plantID == nil || $0.id == plantID) && (includeDemo || !$0.isDemo) } }
     var body: some View {
-        let data = stats
+        let data = GardenInsights(plants: plants, period: period)
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                GardenCard(tint: leaf) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        BrandMark(size: 44)
+                        Text(plantID.flatMap { store.plant($0)?.name } ?? L("Your garden at a glance", "Bahçen bir bakışta")).font(.system(.largeTitle, design: .rounded, weight: .bold))
+                        Text(L("This month", "Bu ay") + " · " + "\(data.monthly) " + L("Care activities", "Bakım işlemi")).font(.headline).foregroundStyle(leaf)
+                    }
+                }
                 Picker(L("Period", "Dönem"), selection: $period) {
                     Text(L("7 days", "7 gün")).tag(7)
                     Text(L("30 days", "30 gün")).tag(30)
                     Text(L("90 days", "90 gün")).tag(90)
-                }.pickerStyle(.segmented)
-                if store.plants.contains(where: \.isDemo) {
-                    Toggle(L("Include test data", "Test verilerini dahil et"), isOn: $includeDemo).font(.subheadline)
+                    Text(L("All time", "Tümü")).tag(0)
+                }.pickerStyle(.segmented).onChange(of: period) { _, _ in selection = nil }
+                if store.plants.contains(where: \.isDemo) { Toggle(L("Include test data", "Test verilerini dahil et"), isOn: $includeDemo).font(.subheadline) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], spacing: 12) {
+                    GardenMetric(title: L("Waterings", "Sulamalar"), value: "\(data.waterings)", symbol: "drop.fill", tint: .blue)
+                    GardenMetric(title: L("Other care", "Diğer bakımlar"), value: "\(data.buckets.reduce(0) { $0 + $1.count } - data.waterings)", symbol: "checkmark.circle", tint: .orange)
+                    GardenMetric(title: L("Recorded water", "Kayıtlı su"), value: CareUnits.volume(data.waterML), symbol: "drop.circle", tint: .blue)
+                    GardenMetric(title: L("Journal photos", "Günlük fotoğrafları"), value: "\(data.photos)", symbol: "camera", tint: leaf)
                 }
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    stat(L("Waterings", "Sulamalar"), "\(data.waterings)", "drop.fill")
-                    stat(L("Other care", "Diğer bakımlar"), "\(data.otherCare)", "leaf")
-                    stat(L("Recorded water", "Kayıtlı su"), CareUnits.american ? (data.liters / 3.785411784).formatted(.number.precision(.fractionLength(0...2))) + " gal" : data.liters.formatted(.number.precision(.fractionLength(0...2))) + " L", "drop.circle")
-                    stat(L("Active plants", "Aktif bitkiler"), "\(data.activeCount)", "leaf.circle")
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(L("Care activity", "Bakım aktivitesi")).font(.headline)
-                    if data.days.allSatisfy({ $0.total == 0 }) {
-                        ContentUnavailableView(L("No care in this period", "Bu dönemde bakım yok"), systemImage: "chart.bar.xaxis")
-                    } else {
-                        Chart(data.days) { day in
-                            BarMark(x: .value("Date", day.date, unit: .day), y: .value("Activities", day.total)).foregroundStyle(leaf).cornerRadius(3)
-                        }.frame(height: 190)
+                GardenCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(L("Care activity", "Bakım aktivitesi")).font(.title3.bold())
+                        if data.buckets.allSatisfy({ $0.count == 0 }) {
+                            Label(L("No care in this period", "Bu dönemde bakım yok"), systemImage: "chart.bar.xaxis").foregroundStyle(.secondary).padding(.vertical, 24)
+                        } else {
+                            Chart(data.buckets) { bucket in
+                                BarMark(x: .value("Date", bucket.date, unit: period == 0 ? .month : .day), y: .value("Care", bucket.count)).foregroundStyle(leaf).cornerRadius(4)
+                            }.frame(height: 180).chartXSelection(value: $selection)
+                            if let selection, let nearest = data.buckets.min(by: { abs($0.date.timeIntervalSince(selection)) < abs($1.date.timeIntervalSince(selection)) }) {
+                                LabeledContent(nearest.date.formatted(date: .abbreviated, time: .omitted), value: "\(nearest.count)")
+                            }
+                            Text(L("Touch the chart to inspect a date.", "Bir tarihi incelemek için grafiğe dokun.")).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    Text(L("Watering and other completed care; excludes photos, moisture postponements and height measurements.", "Sulama ve tamamlanan diğer bakımlar; fotoğraf, nem ertelemesi ve boy ölçümleri hariç.")).font(.caption).foregroundStyle(.secondary)
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 20))
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(L("Water usage", "Su kullanımı")).font(.headline)
-                    LabeledContent(L("Measured waterings", "Ölçülen sulamalar"), value: "\(data.measuredCount)")
-                    LabeledContent(L("Unmeasured waterings", "Miktarı kaydedilmeyen sulamalar"), value: "\(data.waterings - data.measuredCount)")
-                    Text(L("Totals only include amounts you actually recorded.", "Toplam yalnızca gerçekten kaydettiğin miktarları içerir.")).font(.caption).foregroundStyle(.secondary)
-                }.padding(16).background(.background, in: RoundedRectangle(cornerRadius: 20))
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(L("Garden growth", "Bahçe gelişimi")).font(.headline)
-                    LabeledContent(L("Height measurements", "Boy ölçümleri"), value: "\(data.measurements)")
-                    LabeledContent(L("Journal photos", "Günlük fotoğrafları"), value: "\(data.photos)")
-                }.padding(16).background(.background, in: RoundedRectangle(cornerRadius: 20))
-            }.padding(16)
-        }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle(L("Garden statistics", "Bahçe istatistikleri"))
+                }
+                GardenCard(tint: .blue) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L("Water usage", "Su kullanımı")).font(.title3.bold())
+                        if data.measured > 0 {
+                            Chart(data.buckets) { b in
+                                BarMark(x: .value("Date", b.date, unit: period == 0 ? .month : .day), y: .value(CareUnits.american ? "fl oz" : "mL", CareUnits.american ? b.ml / 29.5735295625 : b.ml)).foregroundStyle(Color.blue.opacity(0.75)).cornerRadius(4)
+                            }.frame(height: 150)
+                            LabeledContent(L("Measured waterings", "Ölçülen sulamalar"), value: "\(data.measured)")
+                        }
+                        Text(L("Totals only include amounts you actually recorded.", "Toplam yalnızca gerçekten kaydettiğin miktarları içerir.")).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                distribution(L("Care types", "Bakım türleri"), data.groups)
+                if plantID == nil { distribution(L("Rooms", "Odalar"), data.rooms) }
+                if !data.activities.isEmpty {
+                    GardenCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(L("Recent activity", "Son bakım hareketleri")).font(.title3.bold())
+                            ForEach(Array(data.activities.prefix(5))) { item in CareEventRow(event: item.event, plantName: item.plant.name) }
+                        }
+                    }
+                }
+            }.padding(18)
+        }.background(gardenBackground).navigationTitle(L("Garden statistics", "Bahçe istatistikleri"))
     }
-    private func stat(_ name: String, _ value: String, _ symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(leaf)
-            Text(value).font(.system(.title2, design: .rounded, weight: .semibold)).minimumScaleFactor(0.65).lineLimit(1)
-            Text(name).font(.caption).foregroundStyle(.secondary)
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 18))
+    private func distribution(_ title: String, _ items: [GardenInsights.Group]) -> some View {
+        GardenCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.title3.bold())
+                if items.isEmpty { Text(L("No records yet", "Henüz kayıt yok")).foregroundStyle(.secondary) }
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack { Text(item.title).font(.subheadline); Spacer(); Text("\(item.count)").font(.headline) }
+                        ProgressView(value: Double(item.count), total: Double(max(1, items.reduce(0) { $0 + $1.count }))).tint(leaf)
+                    }.accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 }
 
@@ -1432,7 +1534,7 @@ struct PlantLabelView: View {
             code.draw(in: CGRect(x: (640 - size)/2, y: (600 - size)/2, width: size, height: size))
             let paragraph = NSMutableParagraphStyle(); paragraph.alignment = .center; paragraph.lineBreakMode = .byTruncatingTail
             (plant.name as NSString).draw(in: CGRect(x: 24, y: 615, width: 592, height: 52), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 28), .foregroundColor: UIColor.black, .paragraphStyle: paragraph])
-            ("PlantCare" as NSString).draw(in: CGRect(x: 24, y: 680, width: 592, height: 32), withAttributes: [.font: UIFont.systemFont(ofSize: 20), .foregroundColor: UIColor.darkGray, .paragraphStyle: paragraph])
+            ("Nurturia" as NSString).draw(in: CGRect(x: 24, y: 680, width: 592, height: 32), withAttributes: [.font: UIFont.systemFont(ofSize: 20), .foregroundColor: UIColor.darkGray, .paragraphStyle: paragraph])
         }
     }
     var body: some View {
@@ -1441,7 +1543,7 @@ struct PlantLabelView: View {
                 if let image = qr() {
                     Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 300).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityLabel(L("QR label for ", "QR etiketi: ") + plant.name)
                 }
-                Text(L("Print or share this label, then scan it from PlantCare to open the plant.", "Bu etiketi yazdır veya paylaş; ardından PlantCare içinden tarayarak bitkiyi aç.")).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Text(L("Print or share this label, then scan it from Nurturia to open the plant.", "Bu etiketi yazdır veya paylaş; ardından Nurturia içinden tarayarak bitkiyi aç.")).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Text(L("The code contains only a local plant identifier, not your notes or photos. It works with the same plant record on this device or a restored backup.", "Kod yalnızca yerel bitki kimliğini içerir; not veya fotoğraf içermez. Aynı bitki kaydı bu cihazda veya geri yüklenen yedekte bulunmalıdır.")).font(.caption).foregroundStyle(.secondary)
                 if let file {
                     ShareLink(item: file) { Label(L("Share / print label", "Etiketi paylaş / yazdır"), systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
@@ -1451,7 +1553,7 @@ struct PlantLabelView: View {
         }.navigationTitle(L("QR label", "QR etiketi"))
             .onAppear {
                 guard file == nil, let bytes = qr()?.pngData() else { return }
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("PlantCare-\(plant.id.uuidString).png")
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("Nurturia-\(plant.id.uuidString).png")
                 do { try bytes.write(to: url, options: .atomic); file = url } catch { failed = true }
             }
     }
@@ -1470,7 +1572,7 @@ struct PlantLabelScanner: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: "qrcode.viewfinder").font(.system(size: 42)).foregroundStyle(leaf)
                     Text(L("Find a plant by its label", "Bitkini etiketiyle bul")).font(.system(.title2, design: .serif, weight: .semibold))
-                    Text(L("Scan a PlantCare QR code. Other QR codes are never opened as links.", "PlantCare QR kodunu tara. Başka QR kodları bağlantı olarak açılmaz.")).font(.subheadline).foregroundStyle(.secondary)
+                    Text(L("Scan a Nurturia QR code. Other QR codes are never opened as links.", "Nurturia QR kodunu tara. Başka QR kodları bağlantı olarak açılmaz.")).font(.subheadline).foregroundStyle(.secondary)
                 }.padding(.vertical, 8)
             }
             Section {
@@ -1507,7 +1609,7 @@ struct PlantLabelScanner: View {
                     try VNImageRequestHandler(data: data).perform([request])
                     let values = request.results?.compactMap(\.payloadStringValue) ?? []
                     if let value = values.first(where: { PlantLabel.parse($0) != nil }) { handle(value) }
-                    else { message = L("No PlantCare label found in this photo.", "Bu fotoğrafta PlantCare etiketi bulunamadı."); matched = nil }
+                    else { message = L("No Nurturia label found in this photo.", "Bu fotoğrafta Nurturia etiketi bulunamadı."); matched = nil }
                 } catch { message = L("Could not read this photo.", "Fotoğraf okunamadı.") }
             }
     }
@@ -1555,11 +1657,7 @@ struct PersonalizationView: View {
     @EnvironmentObject var store: PlantStore
     @AppStorage("appLanguage") private var language = "system"
     @AppStorage("careUnits") private var units = "metric"
-    @AppStorage("accentTheme") private var accent = "forest"
-    @AppStorage("dashboardStats") private var stats = true
     @AppStorage("dashboardUpcoming") private var upcoming = true
-    @AppStorage("dashboardStreak") private var streak = true
-    @State private var iconError = false
     var body: some View {
         Form {
             Section(L("Language", "Dil")) {
@@ -1569,34 +1667,15 @@ struct PersonalizationView: View {
                         Text(Locale(identifier: code).localizedString(forLanguageCode: code)?.capitalized ?? code).tag(code)
                     }
                 }
-                Text(L("Turkish and English are complete for the established screens. Other languages currently translate common navigation; remaining text falls back to English.", "Mevcut ekranlar Türkçe ve İngilizce. Diğer dillerde şimdilik temel gezinme çevrildi; kalan metinler İngilizce gösterilir.")).font(.caption).foregroundStyle(.secondary)
+                Text(L("Other languages use English for untranslated text.", "Diğer dillerde henüz çevrilmemiş metinler İngilizce gösterilir.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Units", "Birimler")) {
-                Picker(L("Measurement units", "Ölçü birimleri"), selection: $units) { Text("mL / cm").tag("metric"); Text("fl oz / in").tag("us") }
-            }
-            Section(L("Colors", "Renkler")) {
-                Picker(L("Accent color", "Vurgu rengi"), selection: $accent) {
-                    Text(L("Forest", "Orman")).tag("forest")
-                    Text(L("Ocean", "Okyanus")).tag("ocean")
-                    Text(L("Terracotta", "Terrakota")).tag("terracotta")
-                    Text(L("Plum", "Erik")).tag("plum")
-                }
-                if UIApplication.shared.supportsAlternateIcons {
-                    Button(L("Original app icon", "Orijinal uygulama ikonu")) {
-                        UIApplication.shared.setAlternateIconName(nil) { error in if error != nil { DispatchQueue.main.async { iconError = true } } }
-                    }
-                    Button(L("Ocean app icon", "Okyanus uygulama ikonu")) {
-                        UIApplication.shared.setAlternateIconName("OceanIcon") { error in if error != nil { DispatchQueue.main.async { iconError = true } } }
-                    }
-                }
+                Picker(L("Measurement units", "Ölçü birimleri"), selection: $units) { Text("mL / cm / °C").tag("metric"); Text("fl oz / in / °F").tag("us") }
             }
             Section(L("Dashboard", "Ana ekran")) {
-                Toggle(L("Garden statistics", "Bahçe istatistikleri"), isOn: $stats)
                 Toggle(L("Upcoming checks", "Yaklaşan kontroller"), isOn: $upcoming)
-                Toggle(L("Care streak", "Bakım serisi"), isOn: $streak)
             }
         }.navigationTitle(L("Personalization", "Kişiselleştirme"))
-            .alert(L("Icon could not be changed", "İkon değiştirilemedi"), isPresented: $iconError) { Button("OK") {} }
             .onChange(of: language) { _, _ in store.refreshNotifications() }
     }
 }
@@ -1685,6 +1764,7 @@ struct CareEventEditor: View {
     @State var event: CareEvent
     let isNew: Bool
     let save: (CareEvent) -> Void
+    @State private var waterInput = ""
     var body: some View {
         Form {
             Section {
@@ -1695,41 +1775,24 @@ struct CareEventEditor: View {
                 } else { Label(event.displayTitle, systemImage: event.kind.symbol) }
                 DatePicker(L("Date", "Tarih"), selection: $event.date, in: ...Date())
                 if event.kind == .watering {
-                    TextField(L("Water amount (mL, optional)", "Su miktarı (mL, isteğe bağlı)"), text: $event.note).keyboardType(.decimalPad)
+                    TextField(CareUnits.american ? L("Water amount (fl oz, optional)", "Su miktarı (fl oz, isteğe bağlı)") : L("Water amount (mL, optional)", "Su miktarı (mL, isteğe bağlı)"), text: $waterInput).keyboardType(.decimalPad)
                 }
                 TextField(L("Notes", "Notlar"), text: Binding(get: { event.userNote ?? "" }, set: { event.userNote = $0 }), axis: .vertical).lineLimit(3...6)
             }
-        }.navigationTitle(L("Edit care", "Bakımı düzenle"))
+        }.onAppear { if let ml = Double(event.note), event.kind == .watering { waterInput = String(CareUnits.american ? ml / 29.5735295625 : ml) } }.navigationTitle(L("Edit care", "Bakımı düzenle"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "İptal")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Save", "Kaydet")) {
-                        if event.kind == .watering { event.note = event.note.replacingOccurrences(of: ",", with: ".") }
+                        if event.kind == .watering { event.note = Double(waterInput.replacingOccurrences(of: ",", with: ".")).map { String(CareUnits.toML($0, american: CareUnits.american)) } ?? "" }
                         save(event)
-                    }.disabled(event.kind == .watering && !event.note.isEmpty && !(Double(event.note.replacingOccurrences(of: ",", with: ".")).map { $0.isFinite && (0.1...100000).contains($0) } ?? false))
+                    }.disabled(event.kind == .watering && !waterInput.isEmpty && !(Double(waterInput.replacingOccurrences(of: ",", with: ".")).map { CareUnits.toML($0, american: CareUnits.american) }.map { $0.isFinite && (0.1...100000).contains($0) } ?? false))
                 }
             }
     }
 }
-struct StreakView: View {
-    @EnvironmentObject var store: PlantStore
-    var body: some View {
-        let streak = CareStreak(plants: store.plants)
-        Form {
-            Section {
-                Label(L("\(streak.current) day care streak", "\(streak.current) günlük bakım serisi"), systemImage: "flame.fill").font(.title2.bold()).foregroundStyle(leaf)
-                LabeledContent(L("Longest streak", "En uzun seri"), value: "\(streak.longest)")
-                LabeledContent(L("Days with care", "Bakım yapılan günler"), value: "\(streak.total)")
-                Text(L("Care only when needed. A streak is not a reason to water more. Demo records are excluded.", "Yalnızca gerektiğinde bakım yap. Seri daha fazla sulamak için bir neden değildir. Test kayıtları hariçtir.")).font(.caption).foregroundStyle(.secondary)
-            }
-            Section(L("Milestones", "Başarılar")) {
-                ForEach([1, 7, 30, 100], id: \.self) { count in
-                    Label(L("\(count) care days", "\(count) bakım günü"), systemImage: streak.total >= count ? "medal.fill" : "lock").foregroundStyle(streak.total >= count ? leaf : .secondary)
-                }
-            }
-        }.navigationTitle(L("Care streak", "Bakım serisi"))
-    }
-}
+
+
 struct GardenCamera: UIViewControllerRepresentable {
     @Environment(\.dismiss) var dismiss
     let onPhoto: (UIImage) -> Void
@@ -1812,7 +1875,7 @@ struct GrowthVideoButton: View {
 enum GrowthMovie {
     static func render(_ files: [URL]) throws -> URL {
         guard files.count >= 2 else { throw CocoaError(.fileReadUnknown) }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("PlantCare-\(UUID().uuidString).mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Nurturia-\(UUID().uuidString).mp4")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let size = 720
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size, AVVideoHeightKey: size])
@@ -1867,5 +1930,178 @@ struct LocalBackupControls: View {
             }
         }
         if failed { Text(L("Local backup unavailable.", "Yerel yedek kullanılamıyor.")).font(.caption).foregroundStyle(.secondary) }
+    }
+}
+
+
+struct GardenSearchView: View {
+    @EnvironmentObject var store: PlantStore
+    @Environment(\.dismiss) var dismiss
+    @State private var query = ""
+    var body: some View {
+        List {
+            Section(L("My plants", "Bitkilerim")) {
+                ForEach(store.plants.filter { $0.matches(query) }) { p in
+                    NavigationLink { PlantDetail(id: p.id) } label: { PlantRow(plant: p) }
+                }
+            }
+            if !query.isEmpty {
+                Section(L("Plant library", "Bitki kütüphanesi")) {
+                    ForEach(Species.all.filter { [$0.name, $0.scientific, $0.en, $0.tr].contains { $0.localizedCaseInsensitiveContains(query) } }) { species in
+                        VStack(alignment: .leading, spacing: 8) { Text(species.name).font(.headline); Text(species.scientific).font(.caption).italic(); SpeciesGuide(species: species) }
+                    }
+                }
+            }
+        }.searchable(text: $query, prompt: L("Search plants", "Bitki ara")).navigationTitle(L("Search", "Ara"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Done", "Bitti")) { dismiss() } } }
+    }
+}
+struct QuickPhotoView: View {
+    @EnvironmentObject var store: PlantStore
+    @Environment(\.dismiss) var dismiss
+    @State private var plantID: UUID?
+    @State private var item: PhotosPickerItem?
+    @State private var camera = false
+    var body: some View {
+        Form {
+            Picker(L("My plants", "Bitkilerim"), selection: $plantID) {
+                Text(L("Select", "Seç")).tag(UUID?.none)
+                ForEach(store.activePlants) { plant in Text(plant.name).tag(Optional(plant.id)) }
+            }
+            PhotosPicker(selection: $item, matching: .images) { Label(L("Choose a photo", "Fotoğraf seç"), systemImage: "photo") }.disabled(plantID == nil)
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { camera = true } label: { Label(L("Take photo", "Fotoğraf çek"), systemImage: "camera") }.disabled(plantID == nil)
+            }
+        }.navigationTitle(L("Photo", "Fotoğraf"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "İptal")) { dismiss() } } }
+            .task(id: item) {
+                guard let item, let id = plantID, let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled else { return }
+                store.addJournalPhoto(id, data: data); dismiss()
+            }
+            .sheet(isPresented: $camera) { GardenCamera { image in
+                if let id = plantID, let data = image.jpegData(compressionQuality: 0.85) { store.addJournalPhoto(id, data: data) }; camera = false
+            } }
+    }
+}
+struct PlantProfileEditor: View {
+    @EnvironmentObject var store: PlantStore
+    @Environment(\.dismiss) var dismiss
+    let plant: Plant
+    @State private var favorite: Bool
+    @State private var pinned: Bool
+    @State private var status: GardenHealth
+    @State private var hasPurchase: Bool
+    @State private var purchase: Date
+    @State private var tags: String
+    @State private var paused: Bool
+    @State private var until: Date
+    init(plant: Plant) {
+        self.plant = plant
+        _favorite = State(initialValue: plant.favorite == true); _pinned = State(initialValue: plant.pinned == true)
+        _status = State(initialValue: plant.status); _hasPurchase = State(initialValue: plant.purchasedAt != nil)
+        _purchase = State(initialValue: plant.purchasedAt ?? Date()); _tags = State(initialValue: (plant.personalTags ?? []).joined(separator: ", "))
+        _paused = State(initialValue: plant.paused()); _until = State(initialValue: plant.pausedUntil.flatMap { $0 > Date() ? $0 : nil } ?? Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date())
+    }
+    var body: some View {
+        Form {
+            Section(L("Plant profile", "Bitki profili")) {
+                Toggle(L("Favorite", "Favori"), isOn: $favorite)
+                Toggle(L("Pin to home", "Ana sayfaya sabitle"), isOn: $pinned)
+                Picker(L("Health status", "Sağlık durumu"), selection: $status) {
+                    ForEach(GardenHealth.allCases) { value in Text(value.title).tag(value) }
+                }
+                Text(L("Status is your own observation, not a diagnosis.", "Durum kendi gözlemindir, teşhis değildir.")).font(.caption).foregroundStyle(.secondary)
+                Toggle(L("Purchase date", "Satın alma tarihi"), isOn: $hasPurchase)
+                if hasPurchase {
+                    DatePicker(L("Purchase date", "Satın alma tarihi"), selection: $purchase, in: ...Date(), displayedComponents: .date)
+                    Text(L("Time since purchase", "Satın alımdan beri") + " · " + purchase.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
+                }
+                TextField(L("Tags", "Etiketler"), text: $tags, axis: .vertical)
+                Text(L("Separate tags with commas.", "Etiketleri virgülle ayır.")).font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L("Pause reminders", "Bakımı duraklat")) {
+                Toggle(L("Pause reminders", "Hatırlatmaları duraklat"), isOn: $paused)
+                if paused { DatePicker(L("Resume on", "Devam tarihi"), selection: $until, in: (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date())..., displayedComponents: .date) }
+                Text(L("Schedules and history are kept. Overdue checks resume on the selected date.", "Planlar ve geçmiş korunur. Gecikmiş kontroller seçilen tarihte devam eder.")).font(.caption).foregroundStyle(.secondary)
+            }
+        }.navigationTitle(L("Plant profile", "Bitki profili"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "İptal")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Save", "Kaydet")) {
+                        guard var current = store.plant(plant.id) else { return }
+                        current.favorite = favorite; current.pinned = pinned; current.healthStatus = status.rawValue
+                        current.purchasedAt = hasPurchase ? purchase : nil
+                        current.personalTags = Array(Set(tags.split(separator: ",").map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50)) }.filter { !$0.isEmpty })).sorted().prefix(20).map { $0 }
+                        current.pausedUntil = paused ? Calendar.current.startOfDay(for: until) : nil
+                        if store.save(current) { dismiss() }
+                    }
+                }
+            }
+    }
+}
+struct BulkScheduleView: View {
+    @EnvironmentObject var store: PlantStore
+    @Environment(\.dismiss) var dismiss
+    @State private var selected: Set<UUID> = []
+    @State private var interval = 7
+    @State private var adaptive = true
+    @State private var confirm = false
+    var body: some View {
+        Form {
+            Section(L("Watering schedule", "Sulama planı")) {
+                Stepper(L("Check every \(interval) days", "Her \(interval) günde kontrol et"), value: $interval, in: 1...90)
+                Toggle(L("Learn from moisture feedback", "Nem geri bildiriminden öğren"), isOn: $adaptive)
+                Text(L("Only selected plants' soil-check interval and learning setting change. Other tasks and care history stay.", "Yalnızca seçilen bitkilerin toprak kontrol aralığı ve öğrenme ayarı değişir. Diğer görevler ve bakım geçmişi korunur.")).font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L("My plants", "Bitkilerim")) {
+                Button(L("Select all", "Tümünü seç")) { selected = Set(store.activePlants.map(\.id)) }
+                ForEach(store.activePlants) { p in
+                    Button { if selected.contains(p.id) { selected.remove(p.id) } else { selected.insert(p.id) } } label: {
+                        HStack { PlantRow(plant: p); Image(systemName: selected.contains(p.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(leaf) }
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected.contains(p.id) ? .isSelected : [])
+                }
+            }
+        }.navigationTitle(L("Bulk schedule", "Toplu plan düzenleme"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "İptal")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(L("Save", "Kaydet")) { confirm = true }.disabled(selected.isEmpty) }
+            }
+            .confirmationDialog(L("Update selected plants?", "Seçili bitkiler güncellensin mi?"), isPresented: $confirm) {
+                Button(L("Save", "Kaydet")) { if store.bulkSchedule(selected, interval: interval, adaptive: adaptive) { dismiss() } }
+                Button(L("Cancel", "İptal"), role: .cancel) {}
+            }
+    }
+}
+struct PlantShareView: View {
+    @EnvironmentObject var store: PlantStore
+    let plant: Plant
+    @State private var url: URL?
+    @State private var failed = false
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                shareCard
+                if let url { ShareLink(item: url) { Label(L("Share plant card", "Bitki kartını paylaş"), systemImage: "square.and.arrow.up") }.buttonStyle(.borderedProminent) }
+                else { Button(L("Create image", "Görsel oluştur")) {
+                    let renderer = ImageRenderer(content: shareCard.frame(width: 340))
+                    renderer.scale = 2
+                    guard let data = renderer.uiImage?.pngData() else { failed = true; return }
+                    let file = FileManager.default.temporaryDirectory.appendingPathComponent("Nurturia-card-\(UUID().uuidString).png")
+                    do { try data.write(to: file, options: .atomic); url = file } catch { failed = true }
+                }.buttonStyle(.borderedProminent) }
+                if failed { Text(L("Image could not be created.", "Görsel oluşturulamadı.")).foregroundStyle(.secondary) }
+            }.padding(18)
+        }.background(gardenBackground).navigationTitle(L("Share plant card", "Bitki kartını paylaş"))
+    }
+    private var shareCard: some View {
+        VStack(spacing: 14) {
+            HStack { BrandMark(size: 32); Text("nurturia").font(.system(.title2, design: .rounded, weight: .bold)); Spacer() }
+            if let image = store.image(plant.photo) { Image(uiImage: image).resizable().scaledToFill().frame(height: 220).frame(maxWidth: .infinity).clipped().clipShape(RoundedRectangle(cornerRadius: 24)) }
+            else { BrandMark(size: 110).frame(height: 180) }
+            Text(plant.name).font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
+            if !plant.species.isEmpty { Text(plant.species).font(.subheadline).italic() }
+            if plant.status != .unknown { Label(plant.status.title, systemImage: plant.status.symbol).font(.caption) }
+        }.padding(22).foregroundStyle(forest).background(cream, in: RoundedRectangle(cornerRadius: 28))
     }
 }

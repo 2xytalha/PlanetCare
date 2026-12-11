@@ -14,6 +14,18 @@ jobs:
       version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Bundle public developer avatar
+        run: |
+          set -e
+          TMP="$RUNNER_TEMP/developer-avatar"
+          ASSET="PlantCare/Assets.xcassets/DeveloperAvatar.imageset"
+          if curl --fail --location --silent --show-error --max-time 20 'https://github.com/2xytalha.png?size=256' -o "$TMP" && sips -s format png -Z 256 "$TMP" --out "$RUNNER_TEMP/developer-avatar.png" >/dev/null; then
+            mkdir -p "$ASSET"
+            cp "$RUNNER_TEMP/developer-avatar.png" "$ASSET/Avatar.png"
+            printf '%s\n' '{"images":[{"filename":"Avatar.png","idiom":"universal"}],"info":{"author":"xcode","version":1}}' > "$ASSET/Contents.json"
+          else
+            echo '::warning::Public avatar unavailable; the app uses initials offline.'
+          fi
       - name: Core logic tests
         run: |
           swiftc -D PLANTCARE_DEMO_TOOLS PlantCare/Models.swift Tests/CoreTests.swift -o "$RUNNER_TEMP/plantcare-tests"
@@ -82,6 +94,6 @@ jobs:
             echo "Release already exists; leaving historical release unchanged."
             exit 0
           fi
-          mv ipa/PlantCare-unsigned.ipa "ipa/PlantCare-v$VERSION-unsigned.ipa"
+          mv ipa/PlantCare-unsigned.ipa "ipa/Nurturia-v$VERSION-unsigned.ipa"
           printf '%s\n\n%s\n' 'Unsigned ARM64 IPA for physical iPhone; sign before installation.' "Source commit: $SOURCE_SHA. See CHANGELOG.md at this tag for details." > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" "ipa/PlantCare-v$VERSION-unsigned.ipa" --repo "$GH_REPO" --target "$SOURCE_SHA" --title "PlantCare v$VERSION" --prerelease --latest=false --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "ipa/Nurturia-v$VERSION-unsigned.ipa" --repo "$GH_REPO" --target "$SOURCE_SHA" --title "Nurturia v$VERSION" --prerelease --latest=false --notes-file "$RUNNER_TEMP/notes.md"

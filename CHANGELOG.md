@@ -1,3 +1,10 @@
+## 0.8.0 — Nurturia
+- New heart/leaf identity, native tab bar, warm cards, guarded iOS 26 glass and older-OS material fallback.
+- Prominent dashboard stats, per-plant and lifetime analytics, monthly counts, chart selection, measured-water and group distributions.
+- Favorites, pins, manual status, purchase date, personal tags, per-plant reminder pauses, bulk soil-check schedule, search, quick photo, share image and monthly photo filter.
+- Removed streak UI and alternate themes/icons. Preserved bundle ID, storage directory and QR protocol. DEBUG retained.
+- Added 25 common translations; full localization and full species-by-species verification remain pending. Selected RHS-backed guidance added. Native device behavior and branding shelf tests remain unverified.
+
 # Changelog
 
 ## 0.7.0

@@ -1,0 +1,2 @@
+# Nurturia identity
+Approved direction: B — Nurture Heart. A solid heart with a leaf-shaped negative space. Two colors: forest #416B50 and cream #FAF6EB. Use a single-color mark with generous surrounding space; avoid decorative gradients inside the mark. 1024px indexed RGB-palette icon uses the same silhouette. Logo-design-skill informed simplicity, negative space and scalable SVG construction. Full script audits, rendered small-size and competitor shelf tests have not yet been performed.

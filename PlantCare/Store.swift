@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import ImageIO
 
 @MainActor final class PlantStore: ObservableObject {
     static let shared = PlantStore()
@@ -47,6 +48,14 @@ import UserNotifications
     @discardableResult func save(_ plant: Plant) -> Bool {
         var updated = plants
         if let i = updated.firstIndex(where: { $0.id == plant.id }) { updated[i] = plant } else { updated.append(plant) }
+        return commit(updated)
+    }
+    @discardableResult func bulkSchedule(_ ids: Set<UUID>, interval: Int, adaptive: Bool) -> Bool {
+        guard !ids.isEmpty, (1...90).contains(interval) else { return false }
+        var updated = plants
+        for i in updated.indices where ids.contains(updated[i].id) && updated[i].isActive {
+            updated[i].changeSchedule(interval: interval, adaptive: adaptive)
+        }
         return commit(updated)
     }
     func waterSelected(_ ids: Set<UUID>) -> Bool {
@@ -151,12 +160,16 @@ import UserNotifications
         let url = folder.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
-    func image(_ name: String?) -> UIImage? {
+    func image(_ name: String?, thumbnail: Bool = false) -> UIImage? {
         guard let name, let url = photoURL(name) else { return nil }
-        if let cached = imageCache.object(forKey: name as NSString) { return cached }
-        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        let key = (name + (thumbnail ? "-thumb" : "")) as NSString
+        if let cached = imageCache.object(forKey: key) { return cached }
+        let loaded: UIImage?
+        if thumbnail, let source = CGImageSourceCreateWithURL(url as CFURL, nil), let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 360] as CFDictionary) { loaded = UIImage(cgImage: cg) }
+        else { loaded = UIImage(contentsOfFile: url.path) }
+        guard let image = loaded else { return nil }
         let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-        imageCache.setObject(image, forKey: name as NSString, cost: cost)
+        imageCache.setObject(image, forKey: key, cost: cost)
         return image
     }
     @discardableResult func correctCare(_ id: UUID, event: CareEvent, remove: Bool) -> Bool {
@@ -292,14 +305,14 @@ import UserNotifications
         var waterPlants: [Date: [Plant]] = [:]
         var careCounts: [Date: Int] = [:]
         for p in plants {
-            let waterDay = Vacation.notificationDay(p.nextCheck, earliest: firstDay, until: vacationUntil, calendar: cal)
+            let waterDay = Vacation.notificationDay(p.scheduled(p.nextCheck, calendar: cal), earliest: firstDay, until: vacationUntil, calendar: cal)
             waterCounts[waterDay, default: 0] += 1
             waterPlants[waterDay, default: []].append(p)
             for plan in p.carePlans ?? [] {
-                careCounts[Vacation.notificationDay(plan.next, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
+                careCounts[Vacation.notificationDay(p.scheduled(plan.next, calendar: cal), earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
             }
             for task in p.customTasks ?? [] {
-                careCounts[Vacation.notificationDay(task.next, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
+                careCounts[Vacation.notificationDay(p.scheduled(task.next, calendar: cal), earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
             }
         }
         for day in Set(waterCounts.keys).union(careCounts.keys).sorted().prefix(60) {
