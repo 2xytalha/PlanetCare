@@ -46,7 +46,18 @@ import UserNotifications
     }
     func water(_ id: UUID) { guard var p = plant(id) else { return }; p.water(); save(p) }
     func postpone(_ id: UUID, days: Int, moist: Bool) { guard var p = plant(id) else { return }; p.postpone(days: days, moist: moist); save(p) }
-    func care(_ id: UUID, kind: CareKind) { guard var p = plant(id) else { return }; p.events.append(.init(date: Date(), kind: kind)); save(p) }
+    func care(_ id: UUID, kind: CareKind) { guard var p = plant(id) else { return }; p.recordCare(kind); save(p) }
+    func deferCare(_ id: UUID, kind: CareKind, days: Int) {
+        guard var p = plant(id) else { return }; p.deferCare(kind, days: days); save(p)
+    }
+    func saveCarePlans(_ id: UUID, plans: [CarePlan], season: String) -> Bool {
+        guard var p = plant(id) else { return false }
+        p.carePlans = plans; p.seasonalMode = season; return save(p)
+    }
+    func measure(_ id: UUID, centimeters: Double) {
+        guard centimeters.isFinite, (0.1...10000).contains(centimeters), var p = plant(id) else { return }
+        p.recordCare(.measurement, note: String(centimeters)); save(p)
+    }
     func move(from: IndexSet, to: Int) { var updated = plants; updated.move(fromOffsets: from, toOffset: to); commit(updated) }
     func storePhoto(_ data: Data) -> String? {
         guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
@@ -88,13 +99,24 @@ import UserNotifications
         let today = cal.startOfDay(for: now)
         let todayReminder = cal.date(bySettingHour: hour, minute: 0, second: 0, of: today) ?? today
         let firstDay = todayReminder > now ? today : (cal.date(byAdding: .day, value: 1, to: today) ?? today)
-        let groups = Dictionary(grouping: plants) { max(cal.startOfDay(for: $0.nextCheck), firstDay) }
-        for day in groups.keys.sorted().prefix(60) {
-            guard !Task.isCancelled, let group = groups[day] else { return }
+        var waterCounts: [Date: Int] = [:]
+        var careCounts: [Date: Int] = [:]
+        for p in plants {
+            waterCounts[max(cal.startOfDay(for: p.nextCheck), firstDay), default: 0] += 1
+            for plan in p.carePlans ?? [] {
+                careCounts[max(cal.startOfDay(for: plan.next), firstDay), default: 0] += 1
+            }
+        }
+        for day in Set(waterCounts.keys).union(careCounts.keys).sorted().prefix(60) {
+            guard !Task.isCancelled else { return }
             var parts = cal.dateComponents([.year,.month,.day], from: day); parts.hour = hour; parts.minute = 0
             let content = UNMutableNotificationContent()
-            content.title = L("Time to check your plants", "Bitkilerini kontrol etme zamanı")
-            content.body = group.count == 1 ? L("Check the soil of \(group[0].name) before watering.", "Sulamadan önce \(group[0].name) bitkisinin toprağını kontrol et.") : L("\(group.count) plants need a soil check. Water only if needed.", "\(group.count) bitkinin toprağını kontrol et. Yalnızca ihtiyaç varsa sula.")
+            let water = waterCounts[day, default: 0], care = careCounts[day, default: 0]
+            content.title = L("Your plant care round", "Bitki bakım turun")
+            var messages: [String] = []
+            if water > 0 { messages.append(L("\(water) soil checks", "\(water) toprak kontrolü")) }
+            if care > 0 { messages.append(L("\(care) other care checks", "\(care) diğer bakım kontrolü")) }
+            content.body = messages.joined(separator: " · ") + ". " + L("Act only if needed.", "Yalnızca ihtiyaç varsa bakım yap.")
             content.sound = .default
             let request = UNNotificationRequest(identifier: "plantcare.\(Int(day.timeIntervalSince1970))", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
             do { try await center.add(request) } catch { /* iOS may deny or limit delivery. */ }

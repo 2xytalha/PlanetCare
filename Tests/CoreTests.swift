@@ -22,7 +22,21 @@ import Foundation
         p.events.append(CareEvent(date: day(31), kind: .repotting))
         p.events.append(CareEvent(date: day(32), kind: .cleaning))
         p.events.append(CareEvent(date: day(33), kind: .rotating))
-        precondition(Set(Species.all.map(\.id)).count == Species.all.count && Species.all.count == 18)
+        precondition(Set(Species.all.map(\.id)).count == Species.all.count && Species.all.count == 68)
+        let old = try JSONDecoder().decode(Plant.self, from: JSONEncoder().encode(p))
+        precondition(old.carePlans == nil && old.seasonalMode == nil)
+        p.carePlans = [CarePlan(kind: .fertilizing, interval: 30, next: day(35))]
+        precondition(p.carePlans![0].isDue(on: day(35), calendar: calendar))
+        p.deferCare(.fertilizing, days: 7, on: day(35), calendar: calendar)
+        precondition(p.carePlans![0].isDue(on: day(42), calendar: calendar) && !p.carePlans![0].isDue(on: day(41), calendar: calendar))
+        p.recordCare(.fertilizing, on: day(42), calendar: calendar)
+        precondition(p.carePlans![0].isDue(on: day(72), calendar: calendar) && !p.carePlans![0].isDue(on: day(71), calendar: calendar))
+        let winter = calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+        p.seasonalMode = "north"
+        precondition(p.effectiveInterval(on: winter, calendar: calendar) == 7)
+        p.seasonalMode = "south"
+        precondition(p.effectiveInterval(on: winter, calendar: calendar) == 5)
+        p.recordCare(.measurement, on: day(43), note: "24.5", calendar: calendar)
         let decoded = try JSONDecoder().decode(Plant.self, from: JSONEncoder().encode(p))
         precondition(decoded == p)
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import Charts
 
 @main struct PlantCareApp: App {
     @StateObject private var store = PlantStore()
@@ -64,6 +65,11 @@ struct TodayView: View {
     @State private var add = false
     @State private var selected: Plant?
     @State private var bulk = false
+    private var otherDue: [PlannedCare] {
+        store.plants.flatMap { plant in
+            (plant.carePlans ?? []).filter { $0.isDue() }.map { PlannedCare(plant: plant, plan: $0) }
+        }.sorted { $0.plan.next < $1.plan.next }
+    }
     private var upcoming: [Plant] { Array(store.plants.filter { !$0.isDue() }.sorted { $0.nextCheck < $1.nextCheck }.prefix(4)) }
     private var wateredToday: Int {
         store.plants.filter { p in p.events.contains { $0.kind == .watering && Calendar.current.isDateInToday($0.date) } }.count
@@ -96,6 +102,24 @@ struct TodayView: View {
                     HStack(spacing: 12) {
                         metric(L("My plants", "Bitkilerim"), value: store.plants.count, symbol: "leaf")
                         metric(L("Watered today", "Bugün sulanan"), value: wateredToday, symbol: "checkmark.circle")
+                    }
+                    if !otherDue.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(L("Other care due", "Diğer bakım kontrolleri")).font(.title2.bold())
+                            ForEach(otherDue) { item in
+                                Button { selected = item.plant } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: item.plan.kind.symbol).font(.title3).foregroundStyle(leaf).frame(width: 36)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(item.plan.title).font(.headline)
+                                            Text(item.plant.name).font(.subheadline).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                                    }.padding(14).background(.background, in: RoundedRectangle(cornerRadius: 18))
+                                }.buttonStyle(.plain)
+                            }
+                        }
                     }
                     if store.plants.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -280,6 +304,9 @@ struct PlantDetail: View {
     @State private var confirmWater = false
     @State private var delete = false
     @State private var journalItem: PhotosPickerItem?
+    @State private var editingPlan = false
+    @State private var measuring = false
+    @State private var height = ""
     var body: some View {
         Group {
             if let p = store.plant(id) {
@@ -296,14 +323,40 @@ struct PlantDetail: View {
                         }
                         if !p.notes.isEmpty { Text(p.notes).font(.subheadline) }
                     }
+                    if let species = Species.match(p.species) {
+                        Section(L("Plant guide", "Bitki rehberi")) { SpeciesGuide(species: species) }
+                    }
                     Section(L("Watering", "Sulama")) {
                         LabeledContent(L("Next soil check", "Sonraki toprak kontrolü"), value: p.nextCheck.formatted(date: .abbreviated, time: .omitted))
                         LabeledContent(L("Last watered", "Son sulama"), value: p.lastWatered?.formatted(date: .abbreviated, time: .omitted) ?? L("Not recorded", "Kayıt yok"))
                         LabeledContent(L("Check interval", "Kontrol aralığı"), value: L("\(p.interval) days", "\(p.interval) gün"))
+                        if p.seasonalMode == "north" || p.seasonalMode == "south" {
+                            LabeledContent(L("Seasonal interval", "Mevsimsel aralık"), value: L("\(p.effectiveInterval()) days", "\(p.effectiveInterval()) gün"))
+                        }
                         if !p.explanation.isEmpty { Text(p.explanation == "observedAdjusted" ? L("Adjusted from observed watering intervals after moist-soil feedback.", "Nem geri bildirimi sonrası ölçülen sulama aralıklarına göre güncellendi.") : L("Recent observations support your current interval.", "Son gözlemler mevcut kontrol aralığını destekliyor.")).font(.caption).foregroundStyle(.secondary) }
                         Button { confirmWater = true } label: { Label(L("I watered it", "Suladım"), systemImage: "drop.fill") }
                         Button { wet = true } label: { Label(L("Soil is still moist", "Toprak hâlâ nemli"), systemImage: "humidity") }
                         Button { store.postpone(id, days: 1, moist: false) } label: { Label(L("Remind me tomorrow", "Yarın hatırlat"), systemImage: "clock") }
+                    }
+                    Section(L("Care plans", "Bakım planları")) {
+                        ForEach(p.carePlans ?? []) { plan in
+                            VStack(alignment: .leading, spacing: 9) {
+                                Label(plan.title, systemImage: plan.kind.symbol).font(.headline)
+                                Text(plan.next.formatted(date: .abbreviated, time: .omitted)).font(.subheadline).foregroundStyle(plan.isDue() ? Color.orange : Color.secondary)
+                                if plan.isDue() {
+                                    HStack {
+                                        Button(L("Record care", "Bakımı kaydet")) { store.care(id, kind: plan.kind) }.buttonStyle(.borderedProminent)
+                                        Button(L("Check in 7 days", "7 gün ertele")) { store.deferCare(id, kind: plan.kind, days: 7) }.buttonStyle(.bordered)
+                                    }
+                                }
+                            }.padding(.vertical, 5)
+                        }
+                        Button { editingPlan = true } label: { Label(L("Manage reminders", "Bakım hatırlatıcılarını düzenle"), systemImage: "calendar.badge.plus") }
+                    }
+                    Section(L("Growth", "Gelişim")) {
+                        GrowthSummary(plant: p)
+                        Button { height = ""; measuring = true } label: { Label(L("Record height", "Boy ölçümü ekle"), systemImage: "ruler") }
+                        NavigationLink { GrowthGallery(plantID: id) } label: { Label(L("Photo timeline", "Fotoğraflı gelişim"), systemImage: "photo.on.rectangle") }
                     }
                     Section(L("Other care", "Diğer bakım")) {
                         Button { store.care(id, kind: .fertilizing) } label: { Label(L("Log fertilizing", "Gübreleme kaydet"), systemImage: "leaf.fill") }
@@ -323,6 +376,9 @@ struct PlantDetail: View {
                                 VStack(alignment: .leading) {
                                     Text(event.kind.title)
                                     Text(event.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                                    if event.kind == .measurement, let cm = Double(event.note) {
+                                        Text(cm.formatted(.number.precision(.fractionLength(0...1))) + " cm").font(.caption).foregroundStyle(.secondary)
+                                    }
                                     if event.kind == .moisture { Text(L("Check postponed by \(event.note) days", "Kontrol \(event.note) gün ertelendi")).font(.caption) }
                                 }
                             }
@@ -332,6 +388,15 @@ struct PlantDetail: View {
                 }.navigationTitle(p.name).navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("Edit", "Düzenle")) { edit = true } } }
                     .sheet(isPresented: $edit) { PlantEditor(plant: p) }
+                    .sheet(isPresented: $editingPlan) { CarePlanEditor(plant: p) }
+                    .alert(L("Height in centimeters", "Santimetre cinsinden boy"), isPresented: $measuring) {
+                        TextField("cm", text: $height).keyboardType(.decimalPad)
+                        Button(L("Save", "Kaydet")) {
+                            if let cm = Double(height.replacingOccurrences(of: ",", with: ".")), cm.isFinite, (0.1...10000).contains(cm) { store.measure(id, centimeters: cm) }
+                            else { store.errorMessage = L("Enter a valid height.", "Geçerli bir boy gir.") }
+                        }
+                        Button(L("Cancel", "İptal"), role: .cancel) {}
+                    }
                     .confirmationDialog(L("When should we check again?", "Ne zaman tekrar kontrol edelim?"), isPresented: $wet, titleVisibility: .visible) {
                         ForEach([2,4,7], id: \.self) { days in Button(L("In \(days) days", "\(days) gün sonra")) { store.postpone(id, days: days, moist: true) } }
                     }
@@ -355,6 +420,15 @@ struct ScheduleView: View {
                 Section(L("Scheduled soil checks", "Planlanan toprak kontrolleri")) {
                     if planned.isEmpty { Text(L("No scheduled checks", "Planlanan kontrol yok")).foregroundStyle(.secondary) }
                     ForEach(planned) { p in NavigationLink { PlantDetail(id: p.id) } label: { PlantRow(plant: p) } }
+                }
+                Section(L("Other care plans", "Diğer bakım planları")) {
+                    ForEach(store.plants.flatMap { plant in
+                        (plant.carePlans ?? []).filter { plan in
+                            Calendar.current.isDate(plan.next, inSameDayAs: date) || (Calendar.current.isDateInToday(date) && plan.isDue())
+                        }.map { PlannedCare(plant: plant, plan: $0) }
+                    }) { item in
+                        NavigationLink { PlantDetail(id: item.plant.id) } label: { Label("\(item.plant.name) · \(item.plan.title)", systemImage: item.plan.kind.symbol) }
+                    }
                 }
                 Section(L("Care history", "Bakım geçmişi")) {
                     if history.isEmpty { Text(L("No recorded care", "Bakım kaydı yok")).foregroundStyle(.secondary) }
@@ -380,7 +454,7 @@ struct LibraryView: View {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(species.name).font(.headline)
                         Text(species.scientific).italic().font(.subheadline).foregroundStyle(.secondary)
-                        Label(species.light, systemImage: "sun.max").font(.caption)
+                        SpeciesGuide(species: species)
                         Label(L("Initial soil check: \(species.checkDays) days", "İlk kontrol aralığı: \(species.checkDays) gün"), systemImage: "calendar").font(.caption)
                         if let onSelect { Button(L("Select", "Seç")) { onSelect(species) }.buttonStyle(.bordered) }
                     }.padding(.vertical, 7)
@@ -389,6 +463,7 @@ struct LibraryView: View {
             Section(L("Learn more", "Daha fazla bilgi")) {
                 Link(L("Houseplant lighting • UMN Extension", "Ev bitkilerinde ışık • UMN Extension"), destination: URL(string: "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/lighting-for-indoor-plants")!)
                 Link(L("Watering houseplants • UMN Extension", "Ev bitkilerinde sulama • UMN Extension"), destination: URL(string: "https://extension.umn.edu/garden-and-home/yard-and-garden/gardening-in-minnesota/watering-houseplants")!)
+                Link(L("Pet toxicity database • ASPCA", "Evcil hayvan toksisite veri tabanı • ASPCA"), destination: URL(string: "https://www.aspca.org/pet-care/animal-poison-control/toxic-and-non-toxic-plants")!)
             }
         }.navigationTitle(L("Plant library", "Bitki kütüphanesi")).searchable(text: $query, prompt: L("Name or scientific name", "Bitki adı veya bilimsel adı"))
     }
@@ -420,7 +495,7 @@ struct SettingsView: View {
                 Section(L("Privacy", "Gizlilik")) { Text(L("Your plants and photos stay on this device. No account or internet connection required.", "Bitkilerin ve fotoğrafların bu cihazda kalır. Hesap veya internet bağlantısı gerekmez.")) }
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "0.2.0")
+                    LabeledContent(L("Version", "Sürüm"), value: "0.3.0")
                 }
             }.navigationTitle(L("Settings", "Ayarlar"))
                 .alert(L("Notifications are disabled", "Bildirimler kapalı"), isPresented: $denied) { Button(L("OK", "Tamam")) {} } message: { Text(L("Allow notifications in iOS Settings.", "iOS Ayarları'ndan bildirimlere izin ver.")) }
@@ -506,4 +581,135 @@ struct OnboardingView: View {
         }.background(Color(uiColor: .systemGroupedBackground)).tint(leaf).interactiveDismissDisabled()
     }
     private func finish() { completed = true; dismiss() }
+}
+
+struct PlannedCare: Identifiable {
+    let plant: Plant
+    let plan: CarePlan
+    var id: String { plant.id.uuidString + "." + plan.kind.rawValue }
+}
+struct SpeciesGuide: View {
+    let species: Species
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label(species.light, systemImage: "sun.max").font(.caption)
+            Label(species.humidity, systemImage: "humidity").font(.caption)
+            if species.petWarning {
+                Label(L("Toxicity concern for pets", "Evcil hayvanlar için toksisite riski"), systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                Text(L("Keep away from pets. Contact a veterinarian if ingested.", "Evcil hayvanlardan uzak tut. Yutulursa veterinere danış.")).font(.caption).foregroundStyle(.secondary)
+            } else {
+                Label(L("Pet toxicity not verified", "Evcil hayvan toksisitesi doğrulanmadı"), systemImage: "pawprint").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+struct CarePlanEditor: View {
+    @EnvironmentObject var store: PlantStore
+    @Environment(\.dismiss) var dismiss
+    let plant: Plant
+    @State private var plans: [CarePlan]
+    @State private var season: String
+    init(plant: Plant) {
+        self.plant = plant
+        _plans = State(initialValue: plant.carePlans ?? [])
+        _season = State(initialValue: plant.seasonalMode ?? "off")
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(L("Choose reminders to inspect the plant, not automatic care instructions.", "Otomatik bakım talimatları değil, bitkiyi inceleme hatırlatıcıları seç.")).font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(CarePlan.kinds, id: \.self) { kind in
+                    Section {
+                        Toggle(isOn: Binding(get: { plans.contains { $0.kind == kind } }, set: { enabled in
+                            if enabled {
+                                let days = CarePlan.defaultInterval(kind)
+                                let next = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+                                plans.append(CarePlan(kind: kind, interval: days, next: next))
+                            } else { plans.removeAll { $0.kind == kind } }
+                        })) {
+                            Label(CarePlan(kind: kind, interval: 1, next: Date()).title, systemImage: kind.symbol)
+                        }
+                        if let index = plans.firstIndex(where: { $0.kind == kind }) {
+                            Stepper(L("Every \(plans[index].interval) days", "Her \(plans[index].interval) günde"), value: $plans[index].interval, in: 1...730)
+                            DatePicker(L("Next check", "Sonraki kontrol"), selection: $plans[index].next, displayedComponents: .date)
+                        }
+                    }
+                }
+                Section(L("Seasonal soil checks", "Mevsimsel toprak kontrolleri")) {
+                    Picker(L("Winter adjustment", "Kış ayarı"), selection: $season) {
+                        Text(L("Off", "Kapalı")).tag("off")
+                        Text(L("Northern hemisphere", "Kuzey yarımküre")).tag("north")
+                        Text(L("Southern hemisphere", "Güney yarımküre")).tag("south")
+                    }
+                    Text(L("Optional: add two days to soil-check intervals after watering in winter. Keep off if indoor conditions are stable. Existing dates stay unchanged.", "İsteğe bağlı: kışın sulama sonrası kontrol aralığına iki gün ekler. İç ortam sabitse kapalı tut. Mevcut tarihler değişmez.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }.navigationTitle(L("Care plans", "Bakım planları")).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "İptal")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button(L("Save", "Kaydet")) { if store.saveCarePlans(plant.id, plans: plans, season: season) { dismiss() } } }
+                }
+        }
+    }
+}
+struct GrowthSummary: View {
+    let plant: Plant
+    private var measurements: [CareEvent] { plant.events.filter { $0.kind == .measurement && Double($0.note)?.isFinite == true }.sorted { $0.date < $1.date } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("\(plant.events.filter { $0.kind == .watering }.count)").font(.title2.bold())
+                    Text(L("Waterings", "Sulama")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                VStack(alignment: .leading) {
+                    Text("\(plant.events.filter { $0.photo != nil }.count)").font(.title2.bold())
+                    Text(L("Journal photos", "Günlük fotoğrafı")).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                VStack(alignment: .leading) {
+                    Text("\(measurements.count)").font(.title2.bold())
+                    Text(L("Measurements", "Ölçüm")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let last = measurements.last, let cm = Double(last.note) {
+                Text(L("Latest height", "Son boy ölçümü") + ": " + cm.formatted(.number.precision(.fractionLength(0...1))) + " cm").font(.subheadline.weight(.semibold))
+            }
+            if measurements.count >= 2 {
+                Chart(measurements) { event in
+                    if let cm = Double(event.note) {
+                        LineMark(x: .value("Date", event.date), y: .value("cm", cm)).foregroundStyle(leaf)
+                        PointMark(x: .value("Date", event.date), y: .value("cm", cm)).foregroundStyle(leaf)
+                    }
+                }.frame(height: 150).chartYAxisLabel("cm")
+            }
+        }.padding(.vertical, 6)
+    }
+}
+struct GrowthGallery: View {
+    @EnvironmentObject var store: PlantStore
+    let plantID: UUID
+    var body: some View {
+        ScrollView {
+            if let p = store.plant(plantID) {
+                let entries = p.events.filter { $0.photo != nil }.sorted { $0.date > $1.date }
+                if entries.isEmpty {
+                    ContentUnavailableView(L("No journal photos", "Günlük fotoğrafı yok"), systemImage: "photo", description: Text(L("Add photos from the plant's care screen.", "Bitkinin bakım ekranından fotoğraf ekle.")))
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        ForEach(entries) { event in
+                            VStack(alignment: .leading, spacing: 10) {
+                                if let img = store.image(event.photo) {
+                                    Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 20))
+                                }
+                                Text(event.date.formatted(date: .long, time: .omitted)).font(.headline)
+                            }.padding(12).background(.background, in: RoundedRectangle(cornerRadius: 24))
+                        }
+                    }.padding(16)
+                }
+            }
+        }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle(L("Photo timeline", "Fotoğraflı gelişim"))
+    }
 }

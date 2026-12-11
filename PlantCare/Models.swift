@@ -1,13 +1,13 @@
 import Foundation
 
 enum CareKind: String, Codable, CaseIterable, Identifiable {
-    case watering, fertilizing, pruning, moisture, photo, repotting, cleaning, rotating
+    case watering, fertilizing, pruning, moisture, photo, repotting, cleaning, rotating, measurement
     var id: String { rawValue }
     var symbol: String {
-        switch self { case .watering: "drop.fill"; case .fertilizing: "leaf.fill"; case .pruning: "scissors"; case .moisture: "humidity"; case .photo: "camera"; case .repotting: "arrow.triangle.2.circlepath"; case .cleaning: "sparkles"; case .rotating: "arrow.clockwise" }
+        switch self { case .watering: "drop.fill"; case .fertilizing: "leaf.fill"; case .pruning: "scissors"; case .moisture: "humidity"; case .photo: "camera"; case .repotting: "arrow.triangle.2.circlepath"; case .cleaning: "sparkles"; case .rotating: "arrow.clockwise"; case .measurement: "ruler" }
     }
     var title: String {
-        switch self { case .watering: L("Watered", "Sulandı"); case .fertilizing: L("Fertilized", "Gübrelendi"); case .pruning: L("Pruned", "Budandı"); case .moisture: L("Soil still moist", "Toprak hâlâ nemli"); case .photo: L("Photo added", "Fotoğraf eklendi"); case .repotting: L("Repotted", "Saksı değişti"); case .cleaning: L("Leaves cleaned", "Yapraklar temizlendi"); case .rotating: L("Rotated", "Döndürüldü") }
+        switch self { case .watering: L("Watered", "Sulandı"); case .fertilizing: L("Fertilized", "Gübrelendi"); case .pruning: L("Pruned", "Budandı"); case .moisture: L("Soil still moist", "Toprak hâlâ nemli"); case .photo: L("Photo added", "Fotoğraf eklendi"); case .repotting: L("Repotted", "Saksı değişti"); case .cleaning: L("Leaves cleaned", "Yapraklar temizlendi"); case .rotating: L("Rotated", "Döndürüldü"); case .measurement: L("Height measured", "Boy ölçüldü") }
     }
 }
 struct CareEvent: Codable, Identifiable, Equatable {
@@ -16,6 +16,29 @@ struct CareEvent: Codable, Identifiable, Equatable {
     var kind: CareKind
     var note: String = ""
     var photo: String? = nil
+}
+struct CarePlan: Codable, Equatable, Identifiable {
+    var kind: CareKind
+    var interval: Int
+    var next: Date
+    var id: CareKind { kind }
+    static let kinds: [CareKind] = [.fertilizing, .repotting, .pruning, .cleaning, .rotating]
+    static func defaultInterval(_ kind: CareKind) -> Int {
+        switch kind { case .fertilizing: 30; case .repotting: 365; case .pruning: 90; default: 14 }
+    }
+    var title: String {
+        switch kind {
+        case .fertilizing: L("Fertilizer check", "Gübreleme kontrolü")
+        case .repotting: L("Pot check", "Saksı kontrolü")
+        case .pruning: L("Pruning check", "Budama kontrolü")
+        case .cleaning: L("Leaf cleaning", "Yaprak temizliği")
+        case .rotating: L("Rotate plant", "Bitkiyi döndür")
+        default: kind.title
+        }
+    }
+    func isDue(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
+        calendar.startOfDay(for: next) <= calendar.startOfDay(for: date)
+    }
 }
 struct Plant: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -34,6 +57,8 @@ struct Plant: Codable, Identifiable, Equatable {
     var observedIntervals: [Int] = []
     var pendingMoisture = false
     var explanation = ""
+    var carePlans: [CarePlan]? = nil
+    var seasonalMode: String? = nil
 
     mutating func water(on date: Date = Date(), calendar: Calendar = .current) {
         // Only learn from real watering intervals with an explicit moist-soil observation.
@@ -52,9 +77,23 @@ struct Plant: Codable, Identifiable, Equatable {
             }
         }
         lastWatered = date
-        nextCheck = calendar.date(byAdding: .day, value: max(1, interval), to: calendar.startOfDay(for: date)) ?? date
+        nextCheck = calendar.date(byAdding: .day, value: effectiveInterval(on: date, calendar: calendar), to: calendar.startOfDay(for: date)) ?? date
         pendingMoisture = false
         events.append(CareEvent(date: date, kind: .watering))
+    }
+    func effectiveInterval(on date: Date = Date(), calendar: Calendar = .current) -> Int {
+        let month = calendar.component(.month, from: date)
+        let winter = (seasonalMode == "north" && [12,1,2].contains(month)) || (seasonalMode == "south" && [6,7,8].contains(month))
+        return min(90, max(1, interval + (winter ? 2 : 0)))
+    }
+    mutating func recordCare(_ kind: CareKind, on date: Date = Date(), note: String = "", calendar: Calendar = .current) {
+        events.append(.init(date: date, kind: kind, note: note))
+        deferCare(kind, days: carePlans?.first(where: { $0.kind == kind })?.interval ?? 1, on: date, calendar: calendar)
+    }
+    mutating func deferCare(_ kind: CareKind, days: Int, on date: Date = Date(), calendar: Calendar = .current) {
+        guard var plans = carePlans, let i = plans.firstIndex(where: { $0.kind == kind }) else { return }
+        plans[i].next = calendar.date(byAdding: .day, value: max(1, days), to: calendar.startOfDay(for: date)) ?? date
+        carePlans = plans
     }
     mutating func postpone(days: Int, moist: Bool, on date: Date = Date(), calendar: Calendar = .current) {
         nextCheck = calendar.date(byAdding: .day, value: max(1, days), to: calendar.startOfDay(for: date)) ?? date
@@ -68,7 +107,7 @@ struct Plant: Codable, Identifiable, Equatable {
         if interval != newInterval || adaptive != newAdaptive {
             interval = newInterval; adaptive = newAdaptive
             pendingMoisture = false; observedIntervals = []; explanation = ""
-            if let lastWatered { nextCheck = calendar.date(byAdding: .day, value: interval, to: calendar.startOfDay(for: lastWatered)) ?? lastWatered }
+            if let lastWatered { nextCheck = calendar.date(byAdding: .day, value: effectiveInterval(on: lastWatered, calendar: calendar), to: calendar.startOfDay(for: lastWatered)) ?? lastWatered }
         }
     }
     func isDue(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
@@ -85,6 +124,18 @@ struct Species: Identifiable {
     let checkDays: Int
     var name: String { L(en, tr) }
     var light: String { L(lightEN, lightTR) }
+    var petWarning: Bool {
+        ["monstera","snake","pothos","peace","zz","aglaonema","jade","dieffenbachia","philodendron","alocasia","caladium","anthurium","calla","colocasia"].contains(id)
+    }
+    var humidity: String {
+        if ["boston","maidenhair","birdsnest","fittonia","calathea","maranta","alocasia","norfolk"].contains(id) {
+            return L("Prefers stable humidity; avoid drying air.", "Dengeli nemi tercih eder; kurutucu havadan koru.")
+        }
+        return L("Observe leaf condition and indoor humidity.", "Yaprak durumunu ve ortam nemini gözlemle.")
+    }
+    static func match(_ scientific: String) -> Species? {
+        all.first { $0.scientific.caseInsensitiveCompare(scientific) == .orderedSame }
+    }
     static let all: [Species] = [
         .init(id: "monstera", en: "Monstera", tr: "Deve tabanı", scientific: "Monstera deliciosa", lightEN: "Bright, indirect light", lightTR: "Parlak, dolaylı ışık", checkDays: 7),
         .init(id: "snake", en: "Snake plant", tr: "Paşa kılıcı", scientific: "Dracaena trifasciata", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 14),
@@ -103,7 +154,57 @@ struct Species: Identifiable {
         .init(id: "hoya", en: "Wax plant", tr: "Mum çiçeği", scientific: "Hoya spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 10),
         .init(id: "schefflera", en: "Umbrella plant", tr: "Şeflera", scientific: "Schefflera spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
         .init(id: "kalanchoe", en: "Kalanchoe", tr: "Kalanşo", scientific: "Kalanchoe spp.", lightEN: "Bright light", lightTR: "Aydınlık ortam", checkDays: 10),
-        .init(id: "castiron", en: "Cast iron plant", tr: "Aspidistra", scientific: "Aspidistra spp.", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 10)
+        .init(id: "castiron", en: "Cast iron plant", tr: "Aspidistra", scientific: "Aspidistra spp.", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 10),
+        .init(id: "ponytail", en: "Ponytail palm", tr: "Fil ayağı", scientific: "Beaucarnea recurvata", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 14),
+        .init(id: "dieffenbachia", en: "Dumb cane", tr: "Difenbahya", scientific: "Dieffenbachia spp.", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 7),
+        .init(id: "dracaena", en: "Dragon tree", tr: "Madagaskar ejder ağacı", scientific: "Dracaena marginata", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 10),
+        .init(id: "ivy", en: "English ivy", tr: "Duvar sarmaşığı", scientific: "Hedera helix", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 7),
+        .init(id: "kentia", en: "Kentia palm", tr: "Kentya palmiyesi", scientific: "Howea forsteriana", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 7),
+        .init(id: "homalomena", en: "Homalomena", tr: "Homalomena", scientific: "Homalomena spp.", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 7),
+        .init(id: "philodendron", en: "Heartleaf philodendron", tr: "Kalp yapraklı filodendron", scientific: "Philodendron hederaceum", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 7),
+        .init(id: "rhapis", en: "Lady palm", tr: "Bambu palmiyesi", scientific: "Rhapis excelsa", lightEN: "Indirect light; tolerates lower light", lightTR: "Dolaylı ışık; az ışığa dayanabilir", checkDays: 7),
+        .init(id: "amaryllis", en: "Amaryllis", tr: "Amarillis", scientific: "Hippeastrum spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "alocasia", en: "Elephant ear", tr: "Fil kulağı", scientific: "Alocasia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "norfolk", en: "Norfolk Island pine", tr: "Salon çamı", scientific: "Araucaria heterophylla", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "asparagus", en: "Asparagus fern", tr: "Kuşkonmaz eğreltisi", scientific: "Asparagus setaceus", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "boston", en: "Boston fern", tr: "Aşk merdiveni", scientific: "Nephrolepis exaltata", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "maidenhair", en: "Maidenhair fern", tr: "Baldırı kara", scientific: "Adiantum spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 3),
+        .init(id: "birdsnest", en: "Bird's nest fern", tr: "Kuş yuvası eğreltisi", scientific: "Asplenium nidus", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "weepingfig", en: "Weeping fig", tr: "Benjamin", scientific: "Ficus benjamina", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "begonia", en: "Begonia", tr: "Begonya", scientific: "Begonia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 5),
+        .init(id: "rex", en: "Rex begonia", tr: "Yaprak begonya", scientific: "Begonia rex-cultorum", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 5),
+        .init(id: "cissus", en: "Grape ivy", tr: "Sarmaşık üzümü", scientific: "Cissus rhombifolia", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "aucuba", en: "Japanese laurel", tr: "Japon defnesi", scientific: "Aucuba japonica", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "croton", en: "Croton", tr: "Kroton", scientific: "Codiaeum variegatum", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 5),
+        .init(id: "episcia", en: "Flame violet", tr: "Alev menekşesi", scientific: "Episcia cupreata", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "rope", en: "Hindu rope plant", tr: "Kıvrımlı mum çiçeği", scientific: "Hoya carnosa 'Compacta'", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 10),
+        .init(id: "aloe", en: "Aloe vera", tr: "Aloe vera", scientific: "Aloe vera", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 14),
+        .init(id: "echeveria", en: "Echeveria", tr: "Ekeverya", scientific: "Echeveria spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 14),
+        .init(id: "haworthia", en: "Haworthia", tr: "Havortya", scientific: "Haworthia spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 14),
+        .init(id: "mammillaria", en: "Pincushion cactus", tr: "Mammillaria kaktüsü", scientific: "Mammillaria spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 14),
+        .init(id: "lemon", en: "Meyer lemon", tr: "Meyer limonu", scientific: "Citrus × meyeri", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 4),
+        .init(id: "kumquat", en: "Kumquat", tr: "Kamkat", scientific: "Citrus japonica", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 4),
+        .init(id: "calamondin", en: "Calamondin", tr: "Süs mandalinası", scientific: "Citrus × microcarpa", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 4),
+        .init(id: "hibiscus", en: "Chinese hibiscus", tr: "Japon gülü", scientific: "Hibiscus rosa-sinensis", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 4),
+        .init(id: "basil", en: "Basil", tr: "Fesleğen", scientific: "Ocimum basilicum", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 2),
+        .init(id: "thyme", en: "Thyme", tr: "Kekik", scientific: "Thymus vulgaris", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 5),
+        .init(id: "lavender", en: "Lavender", tr: "Lavanta", scientific: "Lavandula spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 7),
+        .init(id: "cordyline", en: "Ti plant", tr: "Kordilin", scientific: "Cordyline fruticosa", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 7),
+        .init(id: "epiphyllum", en: "Orchid cactus", tr: "Orkide kaktüsü", scientific: "Epiphyllum spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "gardenia", en: "Gardenia", tr: "Gardenya", scientific: "Gardenia jasminoides", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 4),
+        .init(id: "jasmine", en: "Jasmine", tr: "Yasemin", scientific: "Jasminum spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 5),
+        .init(id: "geranium", en: "Geranium", tr: "Sardunya", scientific: "Pelargonium spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 5),
+        .init(id: "poinsettia", en: "Poinsettia", tr: "Atatürk çiçeği", scientific: "Euphorbia pulcherrima", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 5),
+        .init(id: "azalea", en: "Azalea", tr: "Açelya", scientific: "Rhododendron spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 3),
+        .init(id: "caladium", en: "Caladium", tr: "Kaladyum", scientific: "Caladium spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "anthurium", en: "Flamingo flower", tr: "Antoryum", scientific: "Anthurium spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 5),
+        .init(id: "calla", en: "Calla lily", tr: "Kala çiçeği", scientific: "Zantedeschia spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık ortam; ışığa kademeli alıştır", checkDays: 5),
+        .init(id: "colocasia", en: "Taro", tr: "Gölevez", scientific: "Colocasia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 3),
+        .init(id: "africanviolet", en: "African violet", tr: "Afrika menekşesi", scientific: "Streptocarpus ionanthus", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 5),
+        .init(id: "christmas", en: "Christmas cactus", tr: "Yılbaşı çiçeği", scientific: "Schlumbergera spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
+        .init(id: "fittonia", en: "Nerve plant", tr: "Fittonya", scientific: "Fittonia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 3),
+        .init(id: "calathea", en: "Calathea", tr: "Dua çiçeği", scientific: "Goeppertia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "maranta", en: "Prayer plant", tr: "Maranta", scientific: "Maranta leuconeura", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4)
     ]
 }
 func L(_ en: String, _ tr: String) -> String {
