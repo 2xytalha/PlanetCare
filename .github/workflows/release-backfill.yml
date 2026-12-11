@@ -1,0 +1,68 @@
+name: Publish historical pre-releases
+on:
+  push:
+    branches: [release-backfill-v0.1-v0.4]
+    paths: ['.github/workflows/release-backfill.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '0.1.0'
+            run: 48798174184
+            sha: c7d9b31ce8dcd6d044a8d2f41c6e4bfcb0fe01c5
+            notes: 'Initial native SwiftUI app: plant collection, adaptive soil checks, grouped reminders, calendar, photo journal and offline storage.'
+          - version: '0.2.0'
+            run: 48800997156
+            sha: 0b8df8c1bb14859171db74579c66cb6e2a64057f
+            notes: 'Botanical redesign, app icon, onboarding, grid/list collection, expanded 18-plant library and additional care activities. This historical build predates the onboarding symbol fix.'
+          - version: '0.3.0'
+            run: 48805667626
+            sha: 5db5c722809020234f3c5ae05c61a609eae66dc5
+            notes: '68 plant entries, pet toxicity warnings, recurring care plans, growth charts, photo timeline, seasonal adjustment and onboarding symbol fix.'
+          - version: '0.4.0'
+            run: 48815024156
+            sha: 16d9acbb9ece5774653e6464a78f79760aa9dcc1
+            notes: 'Portable JSON backup and restore with photos, vacation mode, care checklist sharing and App Shortcuts.'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ matrix.version }}
+      RUN_ID: ${{ matrix.run }}
+      SOURCE_SHA: ${{ matrix.sha }}
+      NOTES: ${{ matrix.notes }}
+    steps:
+      - name: Verify original successful build
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .head_sha)"
+          conclusion="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .conclusion)"
+          test "$actual" = "$SOURCE_SHA"
+          test "$conclusion" = success
+      - name: Download and validate original IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ipa"
+          gh run download "$RUN_ID" --repo "$GH_REPO" --name PlantCare-unsigned-IPA --dir "$RUNNER_TEMP/ipa"
+          test -f "$RUNNER_TEMP/ipa/PlantCare-unsigned.ipa"
+          unzip -tq "$RUNNER_TEMP/ipa/PlantCare-unsigned.ipa"
+          mv "$RUNNER_TEMP/ipa/PlantCare-unsigned.ipa" "$RUNNER_TEMP/ipa/PlantCare-v$VERSION-unsigned.ipa"
+      - name: Publish historical pre-release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists; leaving it unchanged."
+            exit 0
+          fi
+          printf '%s\n\n%s\n\n%s\n' "$NOTES" 'Unsigned ARM64 IPA for physical iPhone. Sign with your own compatible certificate and provisioning profile before installing.' "Original successful CI run: https://github.com/$GH_REPO/actions/runs/$RUN_ID" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$RUNNER_TEMP/ipa/PlantCare-v$VERSION-unsigned.ipa" --repo "$GH_REPO" --target "$SOURCE_SHA" --title "PlantCare v$VERSION" --prerelease --latest=false --notes-file "$RUNNER_TEMP/notes.md"
+          gh release view "$tag" --repo "$GH_REPO" --json url,isPrerelease,assets
