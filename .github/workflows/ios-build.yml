@@ -1,0 +1,42 @@
+name: iOS Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Core logic tests
+        run: |
+          swiftc PlantCare/Models.swift Tests/CoreTests.swift -o "$RUNNER_TEMP/plantcare-tests"
+          "$RUNNER_TEMP/plantcare-tests"
+      - name: Build iOS Simulator app
+        run: |
+          set -o pipefail
+          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PlantCareBuild" CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/xcodebuild.log"
+      - name: Package simulator app
+        run: |
+          ditto -c -k --keepParent "$RUNNER_TEMP/PlantCareBuild/Build/Products/Debug-iphonesimulator/PlantCare.app" "$RUNNER_TEMP/PlantCare-Simulator.zip"
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlantCare-Simulator
+          path: ${{ runner.temp }}/PlantCare-Simulator.zip
+          if-no-files-found: error
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
