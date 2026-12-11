@@ -1,13 +1,13 @@
 import Foundation
 
 enum CareKind: String, Codable, CaseIterable, Identifiable {
-    case watering, fertilizing, pruning, moisture, photo, repotting, cleaning, rotating, measurement
+    case watering, fertilizing, pruning, moisture, photo, repotting, cleaning, rotating, measurement, custom
     var id: String { rawValue }
     var symbol: String {
-        switch self { case .watering: "drop.fill"; case .fertilizing: "leaf.fill"; case .pruning: "scissors"; case .moisture: "humidity"; case .photo: "camera"; case .repotting: "arrow.triangle.2.circlepath"; case .cleaning: "sparkles"; case .rotating: "arrow.clockwise"; case .measurement: "ruler" }
+        switch self { case .watering: "drop.fill"; case .fertilizing: "leaf.fill"; case .pruning: "scissors"; case .moisture: "humidity"; case .photo: "camera"; case .repotting: "arrow.triangle.2.circlepath"; case .cleaning: "sparkles"; case .rotating: "arrow.clockwise"; case .measurement: "ruler"; case .custom: "checkmark.circle" }
     }
     var title: String {
-        switch self { case .watering: L("Watered", "Sulandı"); case .fertilizing: L("Fertilized", "Gübrelendi"); case .pruning: L("Pruned", "Budandı"); case .moisture: L("Soil still moist", "Toprak hâlâ nemli"); case .photo: L("Photo added", "Fotoğraf eklendi"); case .repotting: L("Repotted", "Saksı değişti"); case .cleaning: L("Leaves cleaned", "Yapraklar temizlendi"); case .rotating: L("Rotated", "Döndürüldü"); case .measurement: L("Height measured", "Boy ölçüldü") }
+        switch self { case .watering: L("Watered", "Sulandı"); case .fertilizing: L("Fertilized", "Gübrelendi"); case .pruning: L("Pruned", "Budandı"); case .moisture: L("Soil still moist", "Toprak hâlâ nemli"); case .photo: L("Photo added", "Fotoğraf eklendi"); case .repotting: L("Repotted", "Saksı değişti"); case .cleaning: L("Leaves cleaned", "Yapraklar temizlendi"); case .rotating: L("Rotated", "Döndürüldü"); case .measurement: L("Height measured", "Boy ölçüldü"); case .custom: L("Custom care", "Özel bakım") }
     }
 }
 struct CareEvent: Codable, Identifiable, Equatable {
@@ -16,6 +16,10 @@ struct CareEvent: Codable, Identifiable, Equatable {
     var kind: CareKind
     var note: String = ""
     var photo: String? = nil
+    var userNote: String? = nil
+    var customTaskID: UUID? = nil
+    var customTitle: String? = nil
+    var displayTitle: String { customTitle ?? kind.title }
 }
 struct CarePlan: Codable, Equatable, Identifiable {
     var kind: CareKind
@@ -64,6 +68,7 @@ struct Plant: Codable, Identifiable, Equatable {
     var wished: Bool? = nil
     var demo: Bool? = nil
     var lightObservation: String? = nil
+    var customTasks: [CustomCareTask]? = nil
     var isActive: Bool { archivedAt == nil && wished != true }
     var isDemo: Bool { demo == true }
     mutating func activate(on date: Date = Date()) {
@@ -220,12 +225,183 @@ struct Species: Identifiable {
         .init(id: "christmas", en: "Christmas cactus", tr: "Yılbaşı çiçeği", scientific: "Schlumbergera spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 7),
         .init(id: "fittonia", en: "Nerve plant", tr: "Fittonya", scientific: "Fittonia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 3),
         .init(id: "calathea", en: "Calathea", tr: "Dua çiçeği", scientific: "Goeppertia spp.", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
-        .init(id: "maranta", en: "Prayer plant", tr: "Maranta", scientific: "Maranta leuconeura", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4)
+        .init(id: "maranta", en: "Prayer plant", tr: "Maranta", scientific: "Maranta leuconeura", lightEN: "Medium to bright indirect light", lightTR: "Orta veya parlak dolaylı ışık", checkDays: 4),
+        .init(id: "extra1", en: "Swiss cheese vine", tr: "Delikli deve tabanı", scientific: "Monstera adansonii", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra2", en: "Mini monstera", tr: "Mini deve tabanı", scientific: "Rhaphidophora tetrasperma", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra3", en: "Silver satin pothos", tr: "Gümüş sarmaşık", scientific: "Scindapsus pictus", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra4", en: "Velvet philodendron", tr: "Kadife filodendron", scientific: "Philodendron micans", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra5", en: "Pink princess", tr: "Pembe prenses", scientific: "Philodendron erubescens", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra6", en: "Split leaf philodendron", tr: "Parçalı yaprak filodendron", scientific: "Thaumatophyllum bipinnatifidum", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra7", en: "Silver sword", tr: "Gümüş kılıç", scientific: "Philodendron hastatum", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra8", en: "Chinese money plant", tr: "Çin para bitkisi", scientific: "Pilea peperomioides", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra9", en: "Aluminum plant", tr: "Alüminyum bitkisi", scientific: "Pilea cadierei", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra10", en: "Friendship plant", tr: "Dostluk çiçeği", scientific: "Pilea involucrata", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra11", en: "Watermelon peperomia", tr: "Karpuz peperomya", scientific: "Peperomia argyreia", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra12", en: "Baby rubber plant", tr: "Bebek kauçuk", scientific: "Peperomia obtusifolia", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra13", en: "Ripple peperomia", tr: "Dalgalı peperomya", scientific: "Peperomia caperata", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra14", en: "String of hearts", tr: "Kalp sarmaşığı", scientific: "Ceropegia woodii", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra15", en: "Goldfish plant", tr: "Japon balığı çiçeği", scientific: "Nematanthus gregarius", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra16", en: "Lipstick plant", tr: "Ruj çiçeği", scientific: "Aeschynanthus radicans", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra17", en: "Purple passion", tr: "Mor kadife", scientific: "Gynura aurantiaca", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra18", en: "Polka dot plant", tr: "Puantiyeli bitki", scientific: "Hypoestes phyllostachya", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra19", en: "Inch plant", tr: "Telgraf çiçeği", scientific: "Tradescantia zebrina", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra20", en: "Purple heart", tr: "Mor telgraf", scientific: "Tradescantia pallida", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra21", en: "Boat lily", tr: "Kayık çiçeği", scientific: "Tradescantia spathacea", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra22", en: "Bamboo palm", tr: "Bambu palmiyesi", scientific: "Chamaedorea seifrizii", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra23", en: "Areca palm", tr: "Areka palmiyesi", scientific: "Dypsis lutescens", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra24", en: "Fishtail palm", tr: "Balık kuyruğu palmiyesi", scientific: "Caryota mitis", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra25", en: "Lady fern", tr: "Dişi eğrelti", scientific: "Athyrium filix-femina", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra26", en: "Staghorn fern", tr: "Geyik boynuzu eğreltisi", scientific: "Platycerium bifurcatum", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra27", en: "Button fern", tr: "Düğme eğrelti", scientific: "Pellaea rotundifolia", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra28", en: "Rabbit foot fern", tr: "Tavşan ayağı eğreltisi", scientific: "Davallia fejeensis", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra29", en: "Blue star fern", tr: "Mavi yıldız eğreltisi", scientific: "Phlebodium aureum", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra30", en: "Zebra plant", tr: "Zebra çiçeği", scientific: "Aphelandra squarrosa", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra31", en: "Coffee plant", tr: "Kahve bitkisi", scientific: "Coffea arabica", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra32", en: "Money tree", tr: "Para ağacı", scientific: "Pachira aquatica", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra33", en: "Dwarf umbrella tree", tr: "Cüce şeflera", scientific: "Heptapleurum arboricola", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra34", en: "Ming aralia", tr: "Ming aralya", scientific: "Polyscias fruticosa", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra35", en: "False aralia", tr: "Yalancı aralya", scientific: "Plerandra elegantissima", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra36", en: "Corn plant", tr: "Mısır drasenası", scientific: "Dracaena fragrans", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra37", en: "Lucky bamboo", tr: "Şans bambusu", scientific: "Dracaena sanderiana", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra38", en: "Ti leaf", tr: "Ti yaprağı", scientific: "Cordyline australis", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra39", en: "Nerve orchid", tr: "Mücevher orkidesi", scientific: "Ludisia discolor", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra40", en: "Dendrobium orchid", tr: "Dendrobium orkidesi", scientific: "Dendrobium nobile", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra41", en: "Cattleya orchid", tr: "Cattleya orkidesi", scientific: "Cattleya labiata", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra42", en: "Oncidium orchid", tr: "Dans eden orkide", scientific: "Oncidium spp.", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra43", en: "Bromeliad", tr: "Bromelya", scientific: "Guzmania lingulata", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra44", en: "Silver vase plant", tr: "Gümüş vazo", scientific: "Aechmea fasciata", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra45", en: "Flaming sword", tr: "Alev kılıcı", scientific: "Vriesea splendens", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra46", en: "Earth star", tr: "Toprak yıldızı", scientific: "Cryptanthus bivittatus", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra47", en: "Bird of paradise", tr: "Cennet kuşu", scientific: "Strelitzia reginae", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra48", en: "White bird of paradise", tr: "Beyaz cennet kuşu", scientific: "Strelitzia nicolai", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra49", en: "Banana plant", tr: "Muz bitkisi", scientific: "Musa acuminata", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra50", en: "African mask", tr: "Afrika maskesi", scientific: "Alocasia × amazonica", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra51", en: "Black velvet alocasia", tr: "Siyah kadife alokasya", scientific: "Alocasia reginula", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra52", en: "Rattlesnake plant", tr: "Çıngıraklı dua çiçeği", scientific: "Goeppertia insignis", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra53", en: "Peacock plant", tr: "Tavus kuşu bitkisi", scientific: "Goeppertia makoyana", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra54", en: "Triostar", tr: "Üç renkli stromanthe", scientific: "Stromanthe thalia", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra55", en: "Never never plant", tr: "Ktenanthe", scientific: "Ctenanthe setosa", lightEN: "Bright, indirect light as a starting point", lightTR: "Başlangıç için parlak dolaylı ışık", checkDays: 7),
+        .init(id: "extra56", en: "String of pearls", tr: "İnci kolyesi", scientific: "Curio rowleyanus", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra57", en: "String of bananas", tr: "Muz kolyesi", scientific: "Curio radicans", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra58", en: "Burro tail", tr: "Eşek kuyruğu", scientific: "Sedum morganianum", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra59", en: "Jelly bean plant", tr: "Jelibon sukulent", scientific: "Sedum rubrotinctum", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra60", en: "Panda plant", tr: "Panda bitkisi", scientific: "Kalanchoe tomentosa", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra61", en: "Mother of thousands", tr: "Binlerce yavru", scientific: "Kalanchoe daigremontiana", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra62", en: "Flapjack", tr: "Yassı yaprak kalanşo", scientific: "Kalanchoe luciae", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra63", en: "Zebra haworthia", tr: "Zebra havortya", scientific: "Haworthiopsis attenuata", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra64", en: "Ox tongue", tr: "Öküz dili", scientific: "Gasteria bicolor", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra65", en: "Living stones", tr: "Canlı taşlar", scientific: "Lithops spp.", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra66", en: "Split rock", tr: "Yarık taş", scientific: "Pleiospilos nelii", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra67", en: "Ghost plant", tr: "Hayalet bitki", scientific: "Graptopetalum paraguayense", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra68", en: "Black rose", tr: "Siyah gül sukulent", scientific: "Aeonium arboreum", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra69", en: "Hens and chicks", tr: "Taş gülü", scientific: "Sempervivum tectorum", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra70", en: "Elephant bush", tr: "Fil çalısı", scientific: "Portulacaria afra", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra71", en: "Bunny ears cactus", tr: "Tavşan kulağı kaktüsü", scientific: "Opuntia microdasys", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra72", en: "Golden barrel cactus", tr: "Altın fıçı kaktüsü", scientific: "Echinocactus grusonii", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra73", en: "Moon cactus", tr: "Ay kaktüsü", scientific: "Gymnocalycium mihanovichii", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra74", en: "Star cactus", tr: "Yıldız kaktüsü", scientific: "Astrophytum asterias", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra75", en: "Fairy castle cactus", tr: "Peri kalesi kaktüsü", scientific: "Acanthocereus tetragonus", lightEN: "Bright light; acclimate gradually", lightTR: "Aydınlık; kademeli alıştır", checkDays: 10),
+        .init(id: "extra76", en: "Fishbone cactus", tr: "Balık kılçığı kaktüsü", scientific: "Disocactus anguliger", lightEN: "Filtered bright light", lightTR: "Filtrelenmiş parlak ışık", checkDays: 10),
+        .init(id: "extra77", en: "Mistletoe cactus", tr: "Ökse otu kaktüsü", scientific: "Rhipsalis baccifera", lightEN: "Filtered bright light", lightTR: "Filtrelenmiş parlak ışık", checkDays: 10),
+        .init(id: "extra78", en: "Easter cactus", tr: "Paskalya kaktüsü", scientific: "Rhipsalidopsis gaertneri", lightEN: "Filtered bright light", lightTR: "Filtrelenmiş parlak ışık", checkDays: 10),
+        .init(id: "extra79", en: "Rose", tr: "Gül", scientific: "Rosa spp.", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra80", en: "Hydrangea", tr: "Ortanca", scientific: "Hydrangea macrophylla", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra81", en: "Chrysanthemum", tr: "Kasımpatı", scientific: "Chrysanthemum × morifolium", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra82", en: "Marigold", tr: "Kadife çiçeği", scientific: "Tagetes erecta", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra83", en: "Petunia", tr: "Petunya", scientific: "Petunia × atkinsiana", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra84", en: "Pansy", tr: "Hercai menekşe", scientific: "Viola × wittrockiana", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra85", en: "Dahlia", tr: "Yıldız çiçeği", scientific: "Dahlia pinnata", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra86", en: "Zinnia", tr: "Kirli hanım çiçeği", scientific: "Zinnia elegans", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra87", en: "Sunflower", tr: "Ayçiçeği", scientific: "Helianthus annuus", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra88", en: "Snapdragon", tr: "Aslanağzı", scientific: "Antirrhinum majus", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra89", en: "Rosemary", tr: "Biberiye", scientific: "Salvia rosmarinus", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra90", en: "Mint", tr: "Nane", scientific: "Mentha spicata", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra91", en: "Parsley", tr: "Maydanoz", scientific: "Petroselinum crispum", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra92", en: "Sage", tr: "Adaçayı", scientific: "Salvia officinalis", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra93", en: "Oregano", tr: "Mercanköşk", scientific: "Origanum vulgare", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra94", en: "Strawberry", tr: "Çilek", scientific: "Fragaria × ananassa", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra95", en: "Tomato", tr: "Domates", scientific: "Solanum lycopersicum", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra96", en: "Pepper", tr: "Biber", scientific: "Capsicum annuum", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra97", en: "Olive", tr: "Zeytin", scientific: "Olea europaea", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra98", en: "Fig", tr: "İncir", scientific: "Ficus carica", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra99", en: "Bougainvillea", tr: "Begonvil", scientific: "Bougainvillea glabra", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra100", en: "Camellia", tr: "Kamelya", scientific: "Camellia japonica", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra101", en: "Fuchsia", tr: "Küpe çiçeği", scientific: "Fuchsia × hybrida", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra102", en: "Cyclamen", tr: "Siklamen", scientific: "Cyclamen persicum", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra103", en: "Daffodil", tr: "Nergis", scientific: "Narcissus spp.", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3),
+        .init(id: "extra104", en: "Tulip", tr: "Lale", scientific: "Tulipa spp.", lightEN: "Outdoor light; check species and climate", lightTR: "Dış mekân ışığı; tür ve iklimi kontrol et", checkDays: 3)
     ]
 }
-func L(_ en: String, _ tr: String) -> String {
-    (Locale.preferredLanguages.first ?? "en").hasPrefix("tr") ? tr : en
+enum AppLanguage {
+    static let choices = ["system","en","tr","de","fr","es","it","pt","ru","ja","ko","zh","ar"]
+    static var code: String {
+        let selected = UserDefaults.standard.string(forKey: "appLanguage") ?? "system"
+        let raw = selected == "system" ? (Locale.preferredLanguages.first ?? "en") : selected
+        let code = String(raw.prefix(2))
+        return choices.contains(code) ? code : "en"
+    }
+    static let translated: [String: [String: String]] = [
+        "Today": ["de": "Heute", "fr": "Aujourd’hui", "es": "Hoy", "it": "Oggi", "pt": "Hoje", "ru": "Сегодня", "ja": "今日", "ko": "오늘", "zh": "今天", "ar": "اليوم"],
+        "My plants": ["de": "Meine Pflanzen", "fr": "Mes plantes", "es": "Mis plantas", "it": "Le mie piante", "pt": "Minhas plantas", "ru": "Мои растения", "ja": "植物一覧", "ko": "내 식물", "zh": "我的植物", "ar": "نباتاتي"],
+        "Calendar": ["de": "Kalender", "fr": "Calendrier", "es": "Calendario", "it": "Calendario", "pt": "Calendário", "ru": "Календарь", "ja": "カレンダー", "ko": "달력", "zh": "日历", "ar": "التقويم"],
+        "Settings": ["de": "Einstellungen", "fr": "Réglages", "es": "Ajustes", "it": "Impostazioni", "pt": "Configurações", "ru": "Настройки", "ja": "設定", "ko": "설정", "zh": "设置", "ar": "الإعدادات"],
+        "Language": ["de": "Sprache", "fr": "Langue", "es": "Idioma", "it": "Lingua", "pt": "Idioma", "ru": "Язык", "ja": "言語", "ko": "언어", "zh": "语言", "ar": "اللغة"],
+        "System": ["de": "System", "fr": "Système", "es": "Sistema", "it": "Sistema", "pt": "Sistema", "ru": "Система", "ja": "システム", "ko": "시스템", "zh": "系统", "ar": "النظام"],
+        "Save": ["de": "Speichern", "fr": "Enregistrer", "es": "Guardar", "it": "Salva", "pt": "Salvar", "ru": "Сохранить", "ja": "保存", "ko": "저장", "zh": "保存", "ar": "حفظ"],
+        "Cancel": ["de": "Abbrechen", "fr": "Annuler", "es": "Cancelar", "it": "Annulla", "pt": "Cancelar", "ru": "Отмена", "ja": "キャンセル", "ko": "취소", "zh": "取消", "ar": "إلغاء"],
+        "Done": ["de": "Fertig", "fr": "Terminé", "es": "Listo", "it": "Fine", "pt": "Concluído", "ru": "Готово", "ja": "完了", "ko": "완료", "zh": "完成", "ar": "تم"],
+        "Delete": ["de": "Löschen", "fr": "Supprimer", "es": "Eliminar", "it": "Elimina", "pt": "Excluir", "ru": "Удалить", "ja": "削除", "ko": "삭제", "zh": "删除", "ar": "حذف"],
+        "Edit": ["de": "Bearbeiten", "fr": "Modifier", "es": "Editar", "it": "Modifica", "pt": "Editar", "ru": "Изменить", "ja": "編集", "ko": "편집", "zh": "编辑", "ar": "تعديل"],
+        "Add plant": ["de": "Pflanze hinzufügen", "fr": "Ajouter une plante", "es": "Añadir planta", "it": "Aggiungi pianta", "pt": "Adicionar planta", "ru": "Добавить растение", "ja": "植物を追加", "ko": "식물 추가", "zh": "添加植物", "ar": "إضافة نبات"],
+        "Plant library": ["de": "Pflanzenbibliothek", "fr": "Bibliothèque de plantes", "es": "Biblioteca de plantas", "it": "Libreria delle piante", "pt": "Biblioteca de plantas", "ru": "Каталог растений", "ja": "植物図鑑", "ko": "식물 도감", "zh": "植物图鉴", "ar": "مكتبة النباتات"],
+        "Garden statistics": ["de": "Gartenstatistik", "fr": "Statistiques du jardin", "es": "Estadísticas del jardín", "it": "Statistiche del giardino", "pt": "Estatísticas do jardim", "ru": "Статистика сада", "ja": "庭の統計", "ko": "정원 통계", "zh": "花园统计", "ar": "إحصاءات الحديقة"],
+        "Care journal": ["de": "Pflegetagebuch", "fr": "Journal de soins", "es": "Diario de cuidados", "it": "Diario di cura", "pt": "Diário de cuidados", "ru": "Журнал ухода", "ja": "ケア日記", "ko": "관리 일지", "zh": "养护日志", "ar": "سجل العناية"],
+        "Watering": ["de": "Gießen", "fr": "Arrosage", "es": "Riego", "it": "Irrigazione", "pt": "Rega", "ru": "Полив", "ja": "水やり", "ko": "물주기", "zh": "浇水", "ar": "الري"],
+        "I watered it": ["de": "Ich habe gegossen", "fr": "J’ai arrosé", "es": "He regado", "it": "Ho annaffiato", "pt": "Reguei", "ru": "Я полил", "ja": "水やり済み", "ko": "물을 줬어요", "zh": "已浇水", "ar": "سقيت النبات"],
+        "Soil is still moist": ["de": "Erde noch feucht", "fr": "Terre encore humide", "es": "Tierra aún húmeda", "it": "Terreno ancora umido", "pt": "Solo ainda úmido", "ru": "Почва ещё влажная", "ja": "土がまだ湿っている", "ko": "흙이 아직 촉촉해요", "zh": "土壤仍湿润", "ar": "التربة ما زالت رطبة"],
+        "Care plans": ["de": "Pflegepläne", "fr": "Plans de soins", "es": "Planes de cuidado", "it": "Piani di cura", "pt": "Planos de cuidados", "ru": "Планы ухода", "ja": "ケア計画", "ko": "관리 계획", "zh": "养护计划", "ar": "خطط العناية"],
+        "Notifications": ["de": "Mitteilungen", "fr": "Notifications", "es": "Notificaciones", "it": "Notifiche", "pt": "Notificações", "ru": "Уведомления", "ja": "通知", "ko": "알림", "zh": "通知", "ar": "الإشعارات"],
+        "Appearance": ["de": "Darstellung", "fr": "Apparence", "es": "Apariencia", "it": "Aspetto", "pt": "Aparência", "ru": "Внешний вид", "ja": "外観", "ko": "모양", "zh": "外观", "ar": "المظهر"],
+        "Theme": ["de": "Design", "fr": "Thème", "es": "Tema", "it": "Tema", "pt": "Tema", "ru": "Тема", "ja": "テーマ", "ko": "테마", "zh": "主题", "ar": "السمة"],
+        "Light": ["de": "Hell", "fr": "Clair", "es": "Claro", "it": "Chiaro", "pt": "Claro", "ru": "Светлая", "ja": "ライト", "ko": "라이트", "zh": "浅色", "ar": "فاتح"],
+        "Dark": ["de": "Dunkel", "fr": "Sombre", "es": "Oscuro", "it": "Scuro", "pt": "Escuro", "ru": "Тёмная", "ja": "ダーク", "ko": "다크", "zh": "深色", "ar": "داكن"],
+        "About": ["de": "Über", "fr": "À propos", "es": "Acerca de", "it": "Informazioni", "pt": "Sobre", "ru": "О приложении", "ja": "情報", "ko": "정보", "zh": "关于", "ar": "حول"],
+        "Developer": ["de": "Entwickler", "fr": "Développeur", "es": "Desarrollador", "it": "Sviluppatore", "pt": "Desenvolvedor", "ru": "Разработчик", "ja": "開発者", "ko": "개발자", "zh": "开发者", "ar": "المطور"],
+        "Version": ["de": "Version", "fr": "Version", "es": "Versión", "it": "Versione", "pt": "Versão", "ru": "Версия", "ja": "バージョン", "ko": "버전", "zh": "版本", "ar": "الإصدار"],
+        "Notes": ["de": "Notizen", "fr": "Notes", "es": "Notas", "it": "Note", "pt": "Notas", "ru": "Заметки", "ja": "メモ", "ko": "메모", "zh": "备注", "ar": "ملاحظات"],
+        "Favorites": ["de": "Favoriten", "fr": "Favoris", "es": "Favoritos", "it": "Preferiti", "pt": "Favoritos", "ru": "Избранное", "ja": "お気に入り", "ko": "즐겨찾기", "zh": "收藏", "ar": "المفضلة"],
+        "Indoor": ["de": "Innen", "fr": "Intérieur", "es": "Interior", "it": "Interno", "pt": "Interior", "ru": "Комнатные", "ja": "室内", "ko": "실내", "zh": "室内", "ar": "داخلية"],
+        "Outdoor": ["de": "Außen", "fr": "Extérieur", "es": "Exterior", "it": "Esterno", "pt": "Exterior", "ru": "Уличные", "ja": "屋外", "ko": "실외", "zh": "室外", "ar": "خارجية"],
+        "Succulents": ["de": "Sukkulenten", "fr": "Succulentes", "es": "Suculentas", "it": "Succulente", "pt": "Suculentas", "ru": "Суккуленты", "ja": "多肉植物", "ko": "다육식물", "zh": "多肉植物", "ar": "عصاريات"],
+        "Cacti": ["de": "Kakteen", "fr": "Cactus", "es": "Cactus", "it": "Cactus", "pt": "Cactos", "ru": "Кактусы", "ja": "サボテン", "ko": "선인장", "zh": "仙人掌", "ar": "صبار"],
+        "All": ["de": "Alle", "fr": "Tous", "es": "Todos", "it": "Tutti", "pt": "Todos", "ru": "Все", "ja": "すべて", "ko": "전체", "zh": "全部", "ar": "الكل"],
+        "Search plants": ["de": "Pflanzen suchen", "fr": "Rechercher des plantes", "es": "Buscar plantas", "it": "Cerca piante", "pt": "Buscar plantas", "ru": "Поиск растений", "ja": "植物を検索", "ko": "식물 검색", "zh": "搜索植物", "ar": "البحث عن نباتات"],
+        "Watered": ["de": "Gegossen", "fr": "Arrosée", "es": "Regada", "it": "Annaffiata", "pt": "Regada", "ru": "Полито", "ja": "水やり済み", "ko": "물주기 완료", "zh": "已浇水", "ar": "تم الري"],
+        "Growth": ["de": "Wachstum", "fr": "Croissance", "es": "Crecimiento", "it": "Crescita", "pt": "Crescimento", "ru": "Рост", "ja": "成長", "ko": "성장", "zh": "生长", "ar": "النمو"],
+        "Photo timeline": ["de": "Fotoverlauf", "fr": "Chronologie photo", "es": "Cronología de fotos", "it": "Cronologia foto", "pt": "Linha do tempo de fotos", "ru": "История фото", "ja": "写真の履歴", "ko": "사진 타임라인", "zh": "照片时间线", "ar": "الجدول الزمني للصور"],
+        "Backup": ["de": "Sicherung", "fr": "Sauvegarde", "es": "Copia de seguridad", "it": "Backup", "pt": "Backup", "ru": "Резервная копия", "ja": "バックアップ", "ko": "백업", "zh": "备份", "ar": "النسخ الاحتياطي"],
+        "Health checklist": ["de": "Gesundheitscheck", "fr": "Bilan de santé", "es": "Control de salud", "it": "Controllo salute", "pt": "Verificação de saúde", "ru": "Проверка здоровья", "ja": "健康チェック", "ko": "건강 확인", "zh": "健康检查", "ar": "فحص الصحة"],
+        "QR plant label": ["de": "QR-Pflanzenetikett", "fr": "Étiquette QR", "es": "Etiqueta QR", "it": "Etichetta QR", "pt": "Etiqueta QR", "ru": "QR-этикетка", "ja": "QRラベル", "ko": "QR 라벨", "zh": "二维码标签", "ar": "ملصق QR"],
+        "Room": ["de": "Raum", "fr": "Pièce", "es": "Habitación", "it": "Stanza", "pt": "Cômodo", "ru": "Комната", "ja": "部屋", "ko": "방", "zh": "房间", "ar": "الغرفة"],
+        "Plant name": ["de": "Pflanzenname", "fr": "Nom de la plante", "es": "Nombre de planta", "it": "Nome pianta", "pt": "Nome da planta", "ru": "Название растения", "ja": "植物名", "ko": "식물 이름", "zh": "植物名称", "ar": "اسم النبات"],
+        "New plant": ["de": "Neue Pflanze", "fr": "Nouvelle plante", "es": "Nueva planta", "it": "Nuova pianta", "pt": "Nova planta", "ru": "Новое растение", "ja": "新しい植物", "ko": "새 식물", "zh": "新植物", "ar": "نبات جديد"],
+        "Edit plant": ["de": "Pflanze bearbeiten", "fr": "Modifier la plante", "es": "Editar planta", "it": "Modifica pianta", "pt": "Editar planta", "ru": "Изменить растение", "ja": "植物を編集", "ko": "식물 편집", "zh": "编辑植物", "ar": "تعديل النبات"],
+        "Care history": ["de": "Pflegeverlauf", "fr": "Historique des soins", "es": "Historial de cuidados", "it": "Cronologia cure", "pt": "Histórico de cuidados", "ru": "История ухода", "ja": "ケア履歴", "ko": "관리 기록", "zh": "养护历史", "ar": "سجل العناية"],
+        "Other care": ["de": "Andere Pflege", "fr": "Autres soins", "es": "Otros cuidados", "it": "Altre cure", "pt": "Outros cuidados", "ru": "Другой уход", "ja": "その他のケア", "ko": "기타 관리", "zh": "其他养护", "ar": "عناية أخرى"],
+        "Wishlist": ["de": "Wunschliste", "fr": "Liste de souhaits", "es": "Lista de deseos", "it": "Lista desideri", "pt": "Lista de desejos", "ru": "Список желаний", "ja": "欲しい植物", "ko": "위시리스트", "zh": "心愿单", "ar": "قائمة الرغبات"],
+        "Plant archive": ["de": "Pflanzenarchiv", "fr": "Archives des plantes", "es": "Archivo de plantas", "it": "Archivio piante", "pt": "Arquivo de plantas", "ru": "Архив растений", "ja": "植物アーカイブ", "ko": "식물 보관함", "zh": "植物档案", "ar": "أرشيف النباتات"],
+        "Shortcuts": ["de": "Kurzbefehle", "fr": "Raccourcis", "es": "Atajos", "it": "Comandi rapidi", "pt": "Atalhos", "ru": "Команды", "ja": "ショートカット", "ko": "단축어", "zh": "快捷指令", "ar": "الاختصارات"],
+        "Explore": ["de": "Entdecken", "fr": "Explorer", "es": "Explorar", "it": "Esplora", "pt": "Explorar", "ru": "Обзор", "ja": "探索", "ko": "탐색", "zh": "探索", "ar": "استكشف"],
+        "Privacy": ["de": "Datenschutz", "fr": "Confidentialité", "es": "Privacidad", "it": "Privacy", "pt": "Privacidade", "ru": "Конфиденциальность", "ja": "プライバシー", "ko": "개인정보", "zh": "隐私", "ar": "الخصوصية"],
+        "Show less": ["de": "Weniger anzeigen", "fr": "Voir moins", "es": "Ver menos", "it": "Mostra meno", "pt": "Mostrar menos", "ru": "Свернуть", "ja": "閉じる", "ko": "접기", "zh": "收起", "ar": "عرض أقل"],
+        "Select": ["de": "Auswählen", "fr": "Choisir", "es": "Seleccionar", "it": "Seleziona", "pt": "Selecionar", "ru": "Выбрать", "ja": "選択", "ko": "선택", "zh": "选择", "ar": "اختيار"]
+    ]
+    static func text(_ en: String, _ tr: String, language: String) -> String {
+        if language == "tr" { return tr }
+        return translated[en]?[language] ?? en
+    }
 }
+func L(_ en: String, _ tr: String) -> String { AppLanguage.text(en, tr, language: AppLanguage.code) }
 
 
 enum BackupError: Error { case unsupported, invalidData, tooLarge, missingPhoto }
@@ -258,7 +434,9 @@ struct GardenBackup: Codable {
                   (1...90).contains(plant.interval),
                   Set(plant.events.map(\.id)).count == plant.events.count,
                   Set(plans.map(\.kind)).count == plans.count,
-                  plans.allSatisfy({ CarePlan.kinds.contains($0.kind) && (1...730).contains($0.interval) })
+                  plans.allSatisfy({ CarePlan.kinds.contains($0.kind) && (1...730).contains($0.interval) }),
+                  Set((plant.customTasks ?? []).map(\.id)).count == (plant.customTasks ?? []).count,
+                  (plant.customTasks ?? []).allSatisfy({ !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (1...730).contains($0.interval) })
             else { throw BackupError.invalidData }
         }
     }
@@ -413,10 +591,10 @@ struct GardenStatistics {
                     if let ml = Double(event.note), ml.isFinite, (0.1...100000).contains(ml) {
                         measuredCount += 1; liters += ml / 1000
                     }
-                } else if CarePlan.kinds.contains(event.kind) { otherCare += 1 }
+                } else if event.kind == .custom || CarePlan.kinds.contains(event.kind) { otherCare += 1 }
                 if event.kind == .measurement { measurements += 1 }
                 if event.photo != nil { photos += 1 }
-                if event.kind == .watering || CarePlan.kinds.contains(event.kind) {
+                if event.kind == .watering || event.kind == .custom || CarePlan.kinds.contains(event.kind) {
                     daily[calendar.startOfDay(for: event.date), default: 0] += 1
                 }
             }
@@ -497,4 +675,211 @@ enum PlantSymptom: String, CaseIterable, Identifiable {
             [L("Compare the location with the species' light preference.", "Konumu türün ışık tercihiyle karşılaştır."), L("Review recent moves, temperature changes and watering habits.", "Son yer değişikliklerini, sıcaklığı ve sulama alışkanlıklarını gözden geçir.")]
         }
     }
+}
+
+
+struct CustomCareTask: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var interval: Int
+    var next: Date
+    func isDue(on date: Date = Date(), calendar: Calendar = .current) -> Bool {
+        calendar.startOfDay(for: next) <= calendar.startOfDay(for: date)
+    }
+}
+extension Plant {
+    mutating func completeCustom(_ id: UUID, on date: Date = Date(), note: String = "", calendar: Calendar = .current) {
+        guard var tasks = customTasks, let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = tasks[index]
+        events.append(CareEvent(date: date, kind: .custom, userNote: note, customTaskID: id, customTitle: task.title))
+        tasks[index].next = calendar.date(byAdding: .day, value: task.interval, to: calendar.startOfDay(for: date)) ?? date
+        customTasks = tasks
+    }
+    mutating func correctEvent(_ event: CareEvent, remove: Bool = false, calendar: Calendar = .current) {
+        let previous = events.first(where: { $0.id == event.id })
+        let oldLatestWater = events.filter { $0.kind == .watering }.max { $0.date < $1.date }
+        if remove { events.removeAll { $0.id == event.id } }
+        else if let index = events.firstIndex(where: { $0.id == event.id }) { events[index] = event }
+        else { events.append(event) }
+        let newLatestWater = events.filter { $0.kind == .watering }.max { $0.date < $1.date }
+        if event.kind == .watering || previous?.kind == .watering {
+            if oldLatestWater?.id != newLatestWater?.id || oldLatestWater?.date != newLatestWater?.date {
+                lastWatered = newLatestWater?.date
+                let base = newLatestWater?.date ?? Date()
+                nextCheck = calendar.date(byAdding: .day, value: newLatestWater == nil ? 0 : effectiveInterval(on: base, calendar: calendar), to: calendar.startOfDay(for: base)) ?? base
+                observedIntervals = []; pendingMoisture = false; explanation = ""
+            }
+        }
+        // Other reminder dates are intentional settings and are not rewritten by journal corrections.
+    }
+}
+enum CareUnits {
+    static var american: Bool { UserDefaults.standard.string(forKey: "careUnits") == "us" }
+    static func water(_ ml: Double) -> String {
+        (american ? ml / 29.5735295625 : ml).formatted(.number.precision(.fractionLength(0...1))) + (american ? " fl oz" : " mL")
+    }
+    static func height(_ cm: Double) -> String {
+        (american ? cm / 2.54 : cm).formatted(.number.precision(.fractionLength(0...1))) + (american ? " in" : " cm")
+    }
+    static func toML(_ amount: Double, american: Bool) -> Double { american ? amount * 29.5735295625 : amount }
+    static func toCM(_ amount: Double, american: Bool) -> Double { american ? amount * 2.54 : amount }
+}
+struct CareStreak {
+    var current = 0
+    var longest = 0
+    var total = 0
+    init(plants: [Plant], now: Date = Date(), calendar: Calendar = .current) {
+        let days = Set(plants.filter { !$0.isDemo }.flatMap(\.events).filter { $0.date <= now && ($0.kind == .watering || $0.kind == .custom || CarePlan.kinds.contains($0.kind)) }.map { calendar.startOfDay(for: $0.date) })
+        total = days.count
+        let today = calendar.startOfDay(for: now)
+        var cursor = days.contains(today) ? today : (calendar.date(byAdding: .day, value: -1, to: today) ?? today)
+        while days.contains(cursor) {
+            current += 1
+            guard let prior = calendar.date(byAdding: .day, value: -1, to: cursor), prior < cursor else { break }
+            cursor = prior
+        }
+        var previous: Date?, run = 0
+        for day in days.sorted() {
+            run = previous.flatMap { calendar.date(byAdding: .day, value: 1, to: $0) } == day ? run + 1 : 1
+            longest = max(longest, run); previous = day
+        }
+    }
+}
+enum PlantCategory: String, CaseIterable, Identifiable {
+    case indoor, outdoor, succulent, cactus
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .indoor: L("Indoor", "İç mekân"); case .outdoor: L("Outdoor", "Dış mekân"); case .succulent: L("Succulents", "Sukulent"); case .cactus: L("Cacti", "Kaktüs") }
+    }
+}
+extension Species {
+    var category: PlantCategory {
+        if let value = Self.extraCategories[id], let category = PlantCategory(rawValue: value) { return category }
+        if ["mammillaria","epiphyllum","christmas"].contains(id) { return .cactus }
+        if ["jade","aloe","echeveria","haworthia","kalanchoe","ponytail"].contains(id) { return .succulent }
+        if ["lemon","kumquat","calamondin","hibiscus","basil","thyme","lavender","gardenia","jasmine","geranium","azalea"].contains(id) { return .outdoor }
+        return .indoor
+    }
+    var difficulty: String {
+        if ["snake","zz","pothos","spider","castiron","jade"].contains(id) { return L("Generally forgiving", "Genellikle dayanıklı") }
+        if ["maidenhair","calathea","maranta","gardenia","alocasia","orchid"].contains(id) { return L("More attentive care", "Daha dikkatli bakım") }
+        return L("Variable by conditions", "Koşullara göre değişir")
+    }
+    var soil: String {
+        switch category {
+        case .succulent: L("Fast-draining mix; check dryness before watering.", "Hızlı drene olan karışım; sulamadan önce kuruluğu kontrol et.")
+        case .cactus: L("Use a species-appropriate draining mix; desert and forest cacti differ.", "Türe uygun geçirgen karışım; çöl ve orman kaktüsleri farklıdır.")
+        case .outdoor: L("Choose soil for the species and local climate; ensure drainage.", "Türe ve yerel iklime uygun toprak seç; drenaj sağla.")
+        case .indoor: L("Use species-appropriate potting medium and drainage; epiphytes may need specialized mix.", "Türe uygun saksı harcı ve drenaj; epifitler özel karışım isteyebilir.")
+        }
+    }
+    var temperature: String {
+        category == .outdoor ? L("Check local frost and heat tolerance for this species.", "Türün yerel don ve sıcaklık dayanımını kontrol et.") : L("Avoid abrupt temperature changes; check species-specific limits.", "Ani sıcaklık değişimlerinden kaçın; türe özel sınırları kontrol et.")
+    }
+    private static let extraCategories: [String: String] = [
+        "extra1": "indoor",
+        "extra2": "indoor",
+        "extra3": "indoor",
+        "extra4": "indoor",
+        "extra5": "indoor",
+        "extra6": "indoor",
+        "extra7": "indoor",
+        "extra8": "indoor",
+        "extra9": "indoor",
+        "extra10": "indoor",
+        "extra11": "indoor",
+        "extra12": "indoor",
+        "extra13": "indoor",
+        "extra14": "indoor",
+        "extra15": "indoor",
+        "extra16": "indoor",
+        "extra17": "indoor",
+        "extra18": "indoor",
+        "extra19": "indoor",
+        "extra20": "indoor",
+        "extra21": "indoor",
+        "extra22": "indoor",
+        "extra23": "indoor",
+        "extra24": "indoor",
+        "extra25": "indoor",
+        "extra26": "indoor",
+        "extra27": "indoor",
+        "extra28": "indoor",
+        "extra29": "indoor",
+        "extra30": "indoor",
+        "extra31": "indoor",
+        "extra32": "indoor",
+        "extra33": "indoor",
+        "extra34": "indoor",
+        "extra35": "indoor",
+        "extra36": "indoor",
+        "extra37": "indoor",
+        "extra38": "indoor",
+        "extra39": "indoor",
+        "extra40": "indoor",
+        "extra41": "indoor",
+        "extra42": "indoor",
+        "extra43": "indoor",
+        "extra44": "indoor",
+        "extra45": "indoor",
+        "extra46": "indoor",
+        "extra47": "indoor",
+        "extra48": "indoor",
+        "extra49": "indoor",
+        "extra50": "indoor",
+        "extra51": "indoor",
+        "extra52": "indoor",
+        "extra53": "indoor",
+        "extra54": "indoor",
+        "extra55": "indoor",
+        "extra56": "succulent",
+        "extra57": "succulent",
+        "extra58": "succulent",
+        "extra59": "succulent",
+        "extra60": "succulent",
+        "extra61": "succulent",
+        "extra62": "succulent",
+        "extra63": "succulent",
+        "extra64": "succulent",
+        "extra65": "succulent",
+        "extra66": "succulent",
+        "extra67": "succulent",
+        "extra68": "succulent",
+        "extra69": "succulent",
+        "extra70": "succulent",
+        "extra71": "cactus",
+        "extra72": "cactus",
+        "extra73": "cactus",
+        "extra74": "cactus",
+        "extra75": "cactus",
+        "extra76": "cactus",
+        "extra77": "cactus",
+        "extra78": "cactus",
+        "extra79": "outdoor",
+        "extra80": "outdoor",
+        "extra81": "outdoor",
+        "extra82": "outdoor",
+        "extra83": "outdoor",
+        "extra84": "outdoor",
+        "extra85": "outdoor",
+        "extra86": "outdoor",
+        "extra87": "outdoor",
+        "extra88": "outdoor",
+        "extra89": "outdoor",
+        "extra90": "outdoor",
+        "extra91": "outdoor",
+        "extra92": "outdoor",
+        "extra93": "outdoor",
+        "extra94": "outdoor",
+        "extra95": "outdoor",
+        "extra96": "outdoor",
+        "extra97": "outdoor",
+        "extra98": "outdoor",
+        "extra99": "outdoor",
+        "extra100": "outdoor",
+        "extra101": "outdoor",
+        "extra102": "outdoor",
+        "extra103": "outdoor",
+        "extra104": "outdoor"
+    ]
 }

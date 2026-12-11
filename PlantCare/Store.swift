@@ -15,6 +15,8 @@ import UserNotifications
         refreshNotifications()
     }
     private let folder: URL
+    private let imageCache = NSCache<NSString, UIImage>()
+    private var snapshotDay: Date?
     private var file: URL { folder.appendingPathComponent("plants.json") }
     private var loadFailed = false
     init() {
@@ -25,12 +27,15 @@ import UserNotifications
                 plants = try JSONDecoder().decode([Plant].self, from: Data(contentsOf: file))
             }
         } catch { loadFailed = true; errorMessage = L("Could not load your plants. Original data has been preserved.", "Bitkiler yüklenemedi. Orijinal veriler korundu.") }
+        imageCache.totalCostLimit = 32 * 1024 * 1024
+        imageCache.countLimit = 60
     }
     var activePlants: [Plant] { plants.filter(\.isActive) }
     var due: [Plant] { activePlants.filter { $0.isDue() }.sorted { $0.nextCheck < $1.nextCheck } }
     func plant(_ id: UUID) -> Plant? { plants.first { $0.id == id } }
     @discardableResult private func commit(_ updated: [Plant]) -> Bool {
         guard !loadFailed else { errorMessage = L("Storage is unavailable.", "Depolama kullanılamıyor."); return false }
+        if !plants.isEmpty && UserDefaults.standard.bool(forKey: "automaticLocalBackup") { _ = snapshot() }
         do {
             try JSONEncoder().encode(updated).write(to: file, options: .atomic)
             plants = updated
@@ -141,7 +146,57 @@ import UserNotifications
         do { try jpg.write(to: folder.appendingPathComponent(name), options: .atomic); return name }
         catch { errorMessage = L("Photo could not be saved.", "Fotoğraf kaydedilemedi."); return nil }
     }
-    func image(_ name: String?) -> UIImage? { guard let name else { return nil }; return UIImage(contentsOfFile: folder.appendingPathComponent(name).path) }
+    func photoURL(_ name: String) -> URL? {
+        guard GardenBackup.validPhotoName(name) else { return nil }
+        let url = folder.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+    func image(_ name: String?) -> UIImage? {
+        guard let name, let url = photoURL(name) else { return nil }
+        if let cached = imageCache.object(forKey: name as NSString) { return cached }
+        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        imageCache.setObject(image, forKey: name as NSString, cost: cost)
+        return image
+    }
+    @discardableResult func correctCare(_ id: UUID, event: CareEvent, remove: Bool) -> Bool {
+        guard var plant = plant(id), event.date <= Date() else { return false }
+        plant.correctEvent(event, remove: remove)
+        return save(plant)
+    }
+    func saveCustom(_ id: UUID, task: CustomCareTask) {
+        guard var plant = plant(id), !task.title.isEmpty, (1...730).contains(task.interval) else { return }
+        var tasks = plant.customTasks ?? []
+        if let index = tasks.firstIndex(where: { $0.id == task.id }) { tasks[index] = task } else { tasks.append(task) }
+        plant.customTasks = tasks; save(plant)
+    }
+    func removeCustom(_ id: UUID, taskID: UUID) {
+        guard var plant = plant(id) else { return }
+        plant.customTasks?.removeAll { $0.id == taskID }; save(plant)
+    }
+    func completeCustom(_ id: UUID, taskID: UUID) {
+        guard var plant = plant(id), plant.isActive else { return }
+        plant.completeCustom(taskID); save(plant)
+    }
+    private var snapshotFolder: URL { folder.appendingPathComponent("Snapshots", isDirectory: true) }
+    var localSnapshots: [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: snapshotFolder, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+    @discardableResult func snapshot(force: Bool = false) -> Bool {
+        guard !loadFailed, !plants.isEmpty else { return false }
+        let today = Calendar.current.startOfDay(for: Date())
+        let name = Date().formatted(.iso8601.year().month().day()) + ".json"
+        let url = snapshotFolder.appendingPathComponent(name)
+        if !force && (snapshotDay == today || FileManager.default.fileExists(atPath: url.path)) { snapshotDay = today; return true }
+        do {
+            let data = try makeBackup()
+            try FileManager.default.createDirectory(at: snapshotFolder, withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            snapshotDay = today
+            for old in localSnapshots.dropFirst(3) { try? FileManager.default.removeItem(at: old) }
+            return true
+        } catch { return false }
+    }
     func addJournalPhoto(_ id: UUID, data: Data) {
         guard var p = plant(id), let name = storePhoto(data) else { return }
         p.events.append(.init(date: Date(), kind: .photo, photo: name)); save(p)
@@ -242,6 +297,9 @@ import UserNotifications
             waterPlants[waterDay, default: []].append(p)
             for plan in p.carePlans ?? [] {
                 careCounts[Vacation.notificationDay(plan.next, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
+            }
+            for task in p.customTasks ?? [] {
+                careCounts[Vacation.notificationDay(task.next, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
             }
         }
         for day in Set(waterCounts.keys).union(careCounts.keys).sorted().prefix(60) {

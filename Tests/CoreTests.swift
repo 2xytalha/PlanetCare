@@ -96,6 +96,23 @@ import Foundation
         var testQuick = metered; testQuick.demo = true
         precondition(!QuickCare.eligible(testQuick, expected: testQuick.nextCheck, now: day(30), calendar: calendar))
         precondition(PlantSymptom.allCases.count == 7)
+        precondition(Species.all.count >= 150)
+        precondition(Set(Species.all.map(\.id)).count == Species.all.count)
+        precondition(Set(Species.all.map(\.scientific)).count == Species.all.count)
+        precondition(AppLanguage.choices.count == 13)
+        precondition(AppLanguage.text("Today", "Bugün", language: "ar") == "اليوم")
+        precondition(abs(CareUnits.toML(1, american: true) - 29.5735295625) < 0.00001)
+        var correction = metered
+        let latest = correction.events.last!
+        correction.correctEvent(latest, remove: true, calendar: calendar)
+        precondition(correction.lastWatered == day(7))
+        let task = CustomCareTask(title: "Inspect", interval: 5, next: day(14))
+        correction.customTasks = [task]
+        correction.completeCustom(task.id, on: day(14), note: "Checked", calendar: calendar)
+        precondition(correction.events.last?.customTitle == "Inspect")
+        precondition(correction.customTasks?.first?.next == day(19))
+        let streak = CareStreak(plants: [metered], now: day(14), calendar: calendar)
+        precondition(streak.current == 1 && streak.total == 3)
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
     }
 }

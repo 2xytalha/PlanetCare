@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+- 172 library entries, category filters, favorites, broad category-level soil/temperature guidance; species-specific ranges remain unverified.
+- Language selector, 12 supported language options with common navigation translations for 10 new languages and English fallback; Arabic RTL; complete localization pending.
+- Metric/US display and entry conversions (journal correction uses explicit mL), accent colors, alternate Ocean icon, dashboard toggles and collection sorting/filtering.
+- Custom recurring tasks, notification summaries, calendar and Today integration. Journal correction, backdated care, notes, deletion and in-session undo. Latest watering corrections recompute soil check; other care schedule stays unchanged.
+- Care milestones exclude demos. Camera, photo comparison, silent 720p growth MP4 (max 30 photos), bounded image cache, opt-in three-day local snapshots, accessibility labels and reduced-motion journal expansion.
+- DEBUG remains enabled. Device checks of camera, icon, video, notifications and UI pending.
+
 ## 0.6.1
 - Local UUID-based QR plant labels, PNG share/print, camera scanner and photo barcode scanner. Other URL schemes are not opened.
 - Offline seven-symptom health checklist with possible causes and inspection steps, not diagnosis. Sources: https://www.extension.umd.edu/resource/diagnose-indoor-plant-problems and https://extension.umn.edu/garden-and-home/yard-and-garden/yard-and-garden-insects/insects-on-indoor-plants
