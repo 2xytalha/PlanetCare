@@ -65,14 +65,17 @@ struct BrandMark: View {
 struct RootView: View {
     @EnvironmentObject var store: PlantStore
     @AppStorage("hasOnboardedV2") private var hasOnboarded = false
+    @State private var activeTab = 0
     var body: some View {
-        TabView {
-            TodayView().tabItem { Label(L("Today", "Bugün"), systemImage: "house.fill") }
-            CollectionView().tabItem { Label(L("My plants", "Bitkilerim"), systemImage: "leaf.fill") }
-            ScheduleView().tabItem { Label(L("Calendar", "Takvim"), systemImage: "calendar") }
-            SettingsView().tabItem { Label(L("Settings", "Ayarlar"), systemImage: "gearshape") }
+        TabView(selection: $activeTab) {
+            TodayView().tabItem { Label(L("Today", "Bugün"), systemImage: "house.fill") }.tag(0)
+            CollectionView().tabItem { Label(L("My plants", "Bitkilerim"), systemImage: "leaf.fill") }.tag(1)
+            ScheduleView().tabItem { Label(L("Calendar", "Takvim"), systemImage: "calendar") }.tag(2)
+            SettingsView().tabItem { Label(L("Settings", "Ayarlar"), systemImage: "gearshape") }.tag(3)
         }
         .tint(leaf)
+        .modifier(NativeGardenTabs())
+        .sensoryFeedback(.selection, trigger: activeTab)
         .fullScreenCover(isPresented: Binding(get: { !hasOnboarded }, set: { if !$0 { hasOnboarded = true } })) { OnboardingView() }
         .alert(L("Something went wrong", "Bir sorun oluştu"), isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) { Button("OK") { store.errorMessage = nil } } message: { Text(store.errorMessage ?? "") }
     }
@@ -793,7 +796,7 @@ struct SettingsView: View {
                 }
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "1.0.0")
+                    LabeledContent(L("Version", "Sürüm"), value: "1.0.1")
                     NavigationLink {
                         DeveloperView()
                     } label: {
@@ -1051,7 +1054,7 @@ struct GrowthGallery: View {
 
 
 struct GardenBackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.json, .commaSeparatedText] }
     var data: Data
     init(data: Data = Data()) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -1070,8 +1073,11 @@ struct BackupView: View {
     @State private var replaceWarning = false
     @State private var message = ""
     @State private var showingMessage = false
-    @State private var csvDocument = GardenCSVDocument()
-    @State private var csvExporting = false
+    @State private var exportType: UTType = .json
+    @State private var exportName = "Nurturia"
+    @State private var selectedURL: URL?
+    @State private var reading = false
+    @State private var sourceFilename = ""
     @AppStorage("lastExternalBackup") private var lastExternalBackup = 0.0
     var body: some View {
         Form {
@@ -1085,23 +1091,26 @@ struct BackupView: View {
             }
             Section(L("Export", "Dışa aktar")) {
                 Button {
-                    do { document = GardenBackupDocument(data: try store.makeBackup()); exporting = true }
+                    do { document = GardenBackupDocument(data: try store.makeBackup()); exportType = .json; exportName = "Nurturia-" + Date().formatted(.iso8601.year().month().day()) + ".json"; exporting = true }
                     catch { showError(error) }
                 } label: { Label(L("Create backup", "Yedek oluştur"), systemImage: "square.and.arrow.up") }
                 Text(L("The file is not encrypted. It contains your plant photos and notes. Keep it private. Maximum file size: 100 MB.", "Dosya şifrelenmez. Bitki fotoğrafların ve notların içerir. Özel tut. En fazla 100 MB.")).font(.caption).foregroundStyle(.secondary)
                 if lastExternalBackup > 0 { LabeledContent(L("Last exported backup", "Son dışa aktarılan yedek"), value: Date(timeIntervalSince1970: lastExternalBackup).formatted(date: .abbreviated, time: .omitted)) }
-                Button { csvDocument = GardenCSVDocument(data: Data(GardenExport.csv(store.plants).utf8)); csvExporting = true } label: { Label(L("Export CSV", "CSV dışa aktar"), systemImage: "tablecells") }
+                Button { document = GardenBackupDocument(data: Data(GardenExport.csv(store.plants).utf8)); exportType = .commaSeparatedText; exportName = "Nurturia-garden.csv"; exporting = true } label: { Label(L("Export CSV", "CSV dışa aktar"), systemImage: "tablecells") }
                 Text(L("CSV is for spreadsheets, not restoration. Water and height use mL and cm.", "CSV tablo içindir, geri yükleme için değildir. Su ve boy mL ve cm birimlerindedir.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Automatic local backup", "Otomatik yerel yedek")) {
-                LocalBackupControls { backup in pending = backup }
+                LocalBackupControls { backup in pending = backup.removingDemoRecords(); sourceFilename = L("Local backup", "Yerel yedek") }
             }
             Section(L("Restore", "Geri yükle")) {
-                Button { importing = true } label: { Label(L("Open backup file", "Yedek dosyası aç"), systemImage: "square.and.arrow.down") }
+                Button { selectedURL = nil; importing = true } label: { Label(L("Open backup file", "Yedek dosyası aç"), systemImage: "folder") }.disabled(reading)
+                if reading { ProgressView(L("Reading backup…", "Yedek okunuyor…")) }
+                Text(L("Choose your JSON backup from Files or iCloud Drive. Files are checked by content, not just their extension.", "Dosyalar veya iCloud Drive üzerinden JSON yedeğini seç. Dosyalar yalnızca uzantısına değil, içeriğine göre kontrol edilir.")).font(.caption).foregroundStyle(.secondary)
                 Text(L("Preview a backup before merging new plants or replacing your garden.", "Yeni bitkileri birleştirmeden veya bahçeni değiştirmeden önce yedeği incele.")).font(.caption).foregroundStyle(.secondary)
             }
             if let backup = pending {
                 Section(L("Backup preview", "Yedek önizlemesi")) {
+                    if !sourceFilename.isEmpty { LabeledContent(L("File", "Dosya"), value: sourceFilename) }
                     LabeledContent(L("Created", "Oluşturulma"), value: backup.exportedAt.formatted(date: .abbreviated, time: .shortened))
                     LabeledContent(L("Plants", "Bitkiler"), value: "\(backup.plants.count)")
                     LabeledContent(L("Photos", "Fotoğraflar"), value: "\(backup.photos.count)")
@@ -1114,29 +1123,56 @@ struct BackupView: View {
             }
         }
         .navigationTitle(L("Backup", "Yedekleme"))
-        .fileExporter(isPresented: $csvExporting, document: csvDocument, contentType: .commaSeparatedText, defaultFilename: "Nurturia-garden") { result in if case .failure(let error) = result { showError(error) }; csvDocument = GardenCSVDocument() }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "Nurturia-" + Date().formatted(.iso8601.year().month().day())) { result in
+        .fileExporter(isPresented: $exporting, document: document, contentType: exportType, defaultFilename: exportName) { result in
             document = GardenBackupDocument()
-            switch result { case .success: lastExternalBackup = Date().timeIntervalSince1970; message = L("Backup saved.", "Yedek kaydedildi."); showingMessage = true; case .failure(let error): showError(error) }
+            switch result {
+            case .success:
+                if exportType == .json { lastExternalBackup = Date().timeIntervalSince1970 }
+                message = exportType == .json ? L("Backup saved.", "Yedek kaydedildi.") : L("CSV saved.", "CSV kaydedildi.")
+                showingMessage = true
+            case .failure(let error): showError(error)
+            }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            do {
-                let url = try result.get()
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
-                let bytes = try Data(contentsOf: url)
-                guard bytes.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
-                let backup = try JSONDecoder().decode(GardenBackup.self, from: bytes)
-                try backup.validate()
-                pending = backup.removingDemoRecords()
-            } catch { showError(error) }
+        .sheet(isPresented: $importing, onDismiss: {
+            guard let url = selectedURL else { return }
+            selectedURL = nil
+            readBackup(url)
+        }) {
+            BackupDocumentPicker { url in
+                selectedURL = url
+                importing = false
+            }.ignoresSafeArea()
         }
         .confirmationDialog(L("Replace all current plants and history?", "Mevcut tüm bitkiler ve geçmiş değiştirilsin mi?"), isPresented: $replaceWarning, titleVisibility: .visible) {
             Button(L("Replace garden", "Bahçeyi değiştir"), role: .destructive) { if let backup = pending { restore(backup, replace: true) } }
             Button(L("Cancel", "İptal"), role: .cancel) {}
         } message: { Text(L("Export your current garden first if you want to keep it. This cannot be undone.", "Mevcut bahçeni saklamak istiyorsan önce yedek al. Bu işlem geri alınamaz.")) }
         .alert(L("Backup", "Yedekleme"), isPresented: $showingMessage) { Button(L("OK", "Tamam")) {} } message: { Text(message) }
+    }
+    private func readBackup(_ url: URL) {
+        reading = true
+        pending = nil
+        sourceFilename = url.lastPathComponent
+        Task {
+            defer { reading = false }
+            do {
+                let backup = try await Task.detached(priority: .userInitiated) {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    var bytes = Data()
+                    while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                        guard bytes.count + chunk.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+                        bytes.append(chunk)
+                    }
+                    return try GardenBackup.decodePortable(bytes).removingDemoRecords()
+                }.value
+                pending = backup
+                message = L("Backup ready. Review the preview and choose merge or replace.", "Yedek hazır. Önizlemeyi inceleyip birleştirme veya değiştirme seçeneğini seç.")
+                showingMessage = true
+            } catch { showError(error) }
+        }
     }
     private func restore(_ backup: GardenBackup, replace: Bool) {
         do {
@@ -1151,6 +1187,7 @@ struct BackupView: View {
         case BackupError.tooLarge: message = L("Backup exceeds the size limit.", "Yedek boyut sınırını aşıyor.")
         case BackupError.unsupported: message = L("This backup version is not supported.", "Bu yedek sürümü desteklenmiyor.")
         case BackupError.missingPhoto: message = L("A referenced photo is missing. Backup was not created.", "Kayıtlı bir fotoğraf eksik. Yedek oluşturulmadı.")
+        case is DecodingError: message = L("This file is not a valid Nurturia or PlantCare JSON backup.", "Bu dosya geçerli bir Nurturia veya PlantCare JSON yedeği değil.")
         default: message = L("Could not read or save the backup. Existing records were kept.", "Yedek okunamadı veya kaydedilemedi. Mevcut kayıtlar korundu.")
         }
         showingMessage = true
@@ -2221,5 +2258,40 @@ struct GardenReportShare: View {
             LabeledContent(L("Journal photos", "Günlük fotoğrafları"), value: "\(data.photos)")
             Text(Date().formatted(date: .abbreviated, time: .omitted)).font(.caption)
         }.padding(24).foregroundStyle(forest).background(cream)
+    }
+}
+
+
+// The UIKit picker accepts generic data as well as JSON, including provider files
+// with a generic MIME type. The selected file is copied rather than edited in place.
+struct BackupDocumentPicker: UIViewControllerRepresentable {
+    let onPick: (URL?) -> Void
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .data, .plainText], asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        picker.shouldShowFileExtensions = true
+        return picker
+    }
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL?) -> Void
+        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { onPick(urls.first) }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
+    }
+}
+
+
+struct NativeGardenTabs: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.never)
+        } else { content }
+        #else
+        content
+        #endif
     }
 }
