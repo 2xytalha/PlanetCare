@@ -75,12 +75,6 @@ import Foundation
         metered.water(on: day(7), calendar: calendar)
         metered.water(on: day(14), calendar: calendar, milliliters: 80)
         precondition(metered.measuredWaterTotal == 200)
-        #if PLANTCARE_DEMO_TOOLS
-        let demos = DemoGarden.make(now: first, calendar: calendar)
-        precondition(demos.count == 10 && demos.allSatisfy(\.isDemo))
-        precondition(demos.filter(\.isActive).count == 8)
-        precondition(demos.filter { $0.isDue(on: first, calendar: calendar) }.count == 4)
-        #endif
         let stats = GardenStatistics(plants: [metered], days: 30, now: day(14), calendar: calendar)
         precondition(stats.waterings == 3 && stats.measuredCount == 2)
         precondition(abs(stats.liters - 0.2) < 0.00001)
@@ -125,6 +119,25 @@ import Foundation
         precondition(insights.waterings == 3 && insights.measured == 2 && insights.waterML == 200)
         precondition(insights.buckets.reduce(0) { $0 + $1.count } == 3)
         precondition(GardenInsights(plants: [metered], period: 7, now: day(14), calendar: calendar).waterings == 1)
-        print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
+        profile.notificationsDisabled = true
+        precondition(!profile.sendsReminders && !QuickCare.eligible(profile, expected: profile.nextCheck, now: day(50), calendar: calendar))
+        precondition(GardenHistoryFilter.events(metered.events, kind: .watering, period: 7, now: day(14), calendar: calendar).count == 1)
+        precondition(GardenHistoryFilter.events(metered.events, kind: .photo, period: 0, now: day(14), calendar: calendar).isEmpty)
+        var synthetic = p; synthetic.id = UUID(); synthetic.demo = true
+        let mixed = GardenBackup(plants: [p,synthetic], photos: [photo: Data([1,2,3])])
+        let filtered = mixed.removingDemoRecords()
+        try filtered.validate()
+        precondition(filtered.plants == [p] && filtered.photos == mixed.photos)
+        precondition(GardenExport.field("=1+1") == "\"'=1+1\"")
+        precondition(GardenExport.field("a,\"b") == "\"a,\"\"b\"")
+        precondition(GardenExport.csv([metered]).contains("water_ml"))
+        precondition(Species.all.allSatisfy { !$0.refinedSoil.isEmpty && !$0.refinedTemperature.isEmpty && !$0.sourceURL.isEmpty })
+        for language in AppLanguage.choices.dropFirst().filter({ $0 != "en" && $0 != "tr" }) {
+            precondition(AppLanguage.text("Test notification", "Test bildirimi", language: language) != "Test notification")
+        }
+        let many = (0..<1000).map { i -> Plant in var plant = metered; plant.id = UUID(); plant.name = "Plant \(i)"; return plant }
+        precondition(GardenInsights(plants: many, period: 0, now: day(14), calendar: calendar).waterings == 3000)
+        precondition(GardenExport.csv(many).components(separatedBy: "\r\n").count == 3001)
+        print("PASS: care, backup migration, reminders, CSV, filters, catalog coverage, language spot checks, 1000-plant logic")
     }
 }

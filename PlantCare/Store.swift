@@ -87,49 +87,6 @@ import ImageIO
         let updated = plants.map { $0.isActive ? (iterator.next() ?? $0) : $0 }
         commit(updated)
     }
-    #if PLANTCARE_DEMO_TOOLS
-    var demoCount: Int { plants.filter(\.isDemo).count }
-    func addDemoGarden() {
-        guard demoCount == 0 else { return }
-        var demo = DemoGarden.make()
-        var files: [String] = []
-        let colors: [UIColor] = [.systemGreen, .systemTeal, .systemMint, .systemPurple, .systemBrown, .systemGreen, .systemOrange, .systemIndigo]
-        for i in demo.indices where demo[i].isActive {
-            let color = colors[i % colors.count]
-            for stage in 0..<3 {
-                let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 480)).image { ctx in
-                    color.withAlphaComponent(0.18).setFill()
-                    ctx.fill(CGRect(x: 0, y: 0, width: 600, height: 480))
-                    let config = UIImage.SymbolConfiguration(pointSize: CGFloat(135 + stage * 25), weight: .regular)
-                    if let symbol = UIImage(systemName: "leaf.fill", withConfiguration: config)?.withTintColor(color, renderingMode: .alwaysOriginal) {
-                        symbol.draw(at: CGPoint(x: (600 - symbol.size.width) / 2, y: (440 - symbol.size.height) / 2))
-                    }
-                    let label = "DEMO · \(stage + 1)" as NSString
-                    label.draw(at: CGPoint(x: 22, y: 22), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 22), .foregroundColor: UIColor.darkGray])
-                }
-                guard let bytes = image.jpegData(compressionQuality: 0.8), let name = storePhoto(bytes) else {
-                    for file in files { try? FileManager.default.removeItem(at: folder.appendingPathComponent(file)) }
-                    return
-                }
-                files.append(name)
-                let date = Calendar.current.date(byAdding: .day, value: -60 + stage * 30, to: Date()) ?? Date()
-                demo[i].events.append(CareEvent(date: date, kind: .photo, photo: name))
-                if stage == 2 { demo[i].photo = name }
-            }
-        }
-        if !commit(plants + demo) {
-            for name in files { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
-        }
-    }
-    func removeDemoGarden() {
-        let removed = plants.filter(\.isDemo)
-        let remaining = plants.filter { !$0.isDemo }
-        guard commit(remaining) else { return }
-        for name in GardenBackup.photoNames(removed).subtracting(GardenBackup.photoNames(remaining)) where GardenBackup.validPhotoName(name) {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
-        }
-    }
-    #endif
     func postpone(_ id: UUID, days: Int, moist: Bool) { guard var p = plant(id) else { return }; p.postpone(days: days, moist: moist); save(p) }
     func care(_ id: UUID, kind: CareKind) { guard var p = plant(id) else { return }; p.recordCare(kind); save(p) }
     func deferCare(_ id: UUID, kind: CareKind, days: Int) {
@@ -145,12 +102,9 @@ import ImageIO
     }
     func move(from: IndexSet, to: Int) { var updated = plants; updated.move(fromOffsets: from, toOffset: to); commit(updated) }
     func storePhoto(_ data: Data) -> String? {
-        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
-        let factor = min(1, 1200 / max(image.size.width, image.size.height))
-        let size = CGSize(width: image.size.width * factor, height: image.size.height * factor)
-        let format = UIGraphicsImageRendererFormat(); format.scale = 1
-        let result = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let jpg = result.jpegData(compressionQuality: 0.82) else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 1200, kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+              let jpg = UIImage(cgImage: cg).jpegData(compressionQuality: 0.82) else { return nil }
         let name = UUID().uuidString + ".jpg"
         do { try jpg.write(to: folder.appendingPathComponent(name), options: .atomic); return name }
         catch { errorMessage = L("Photo could not be saved.", "Fotoğraf kaydedilemedi."); return nil }
@@ -212,7 +166,8 @@ import ImageIO
     }
     func addJournalPhoto(_ id: UUID, data: Data) {
         guard var p = plant(id), let name = storePhoto(data) else { return }
-        p.events.append(.init(date: Date(), kind: .photo, photo: name)); save(p)
+        p.events.append(.init(date: Date(), kind: .photo, photo: name))
+        if !save(p) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     }
     func makeBackup() throws -> Data {
         guard !loadFailed else { throw BackupError.invalidData }
@@ -237,7 +192,8 @@ import ImageIO
     func importBackup(_ backup: GardenBackup, replace: Bool) throws -> Int {
         try backup.validate()
         guard !loadFailed else { throw BackupError.invalidData }
-        let incoming = replace ? backup.plants : backup.newPlants(excluding: plants)
+        let real = backup.removingDemoRecords()
+        let incoming = replace ? real.plants : real.newPlants(excluding: plants)
         if incoming.isEmpty && !replace { return 0 }
         var mapping: [String: String] = [:]
         var written: [URL] = []
@@ -270,10 +226,42 @@ import ImageIO
         if action == QuickCare.watered { water(plantID) }
         else if action == QuickCare.tomorrow { postpone(plantID, days: 1, moist: false) }
     }
+    @discardableResult func eraseGarden() -> Bool {
+        guard !loadFailed else { return false }
+        let fm = FileManager.default
+        do {
+            try JSONEncoder().encode([Plant]()).write(to: file, options: .atomic)
+            plants = []
+            imageCache.removeAllObjects()
+            for item in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where item != file {
+                try fm.removeItem(at: item)
+            }
+            snapshotDay = nil
+            setVacation(until: nil)
+            for key in ["favoriteSpecies","lastExternalBackup","backupReminder","automaticLocalBackup"] { UserDefaults.standard.removeObject(forKey: key) }
+            cleanExports(all: true)
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["nurturia.test","nurturia.backup"])
+            refreshNotifications()
+            return true
+        } catch {
+            errorMessage = L("Some local files could not be removed. Try again.", "Bazı yerel dosyalar silinemedi. Yeniden dene.")
+            refreshNotifications()
+            return false
+        }
+    }
+    func cleanExports(all: Bool = false) {
+        let fm = FileManager.default
+        let now = Date()
+        for url in (try? fm.contentsOfDirectory(at: fm.temporaryDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            guard url.lastPathComponent.hasPrefix("Nurturia-"), ["png","mp4","csv"].contains(url.pathExtension) else { continue }
+            if all || now.timeIntervalSince((try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? now) > 86400 { try? fm.removeItem(at: url) }
+        }
+    }
     private var notificationTask: Task<Void, Never>?
     func refreshNotifications() {
         notificationTask?.cancel()
-        let snapshot = activePlants.filter { !$0.isDemo }
+        let snapshot = activePlants.filter(\.sendsReminders)
         let until = vacationUntil
         notificationTask = Task { await Reminders.refresh(plants: snapshot, vacationUntil: until) }
     }
@@ -284,6 +272,27 @@ import ImageIO
         let water = UNNotificationAction(identifier: QuickCare.watered, title: L("Already watered", "Suladım"), options: [.authenticationRequired])
         let tomorrow = UNNotificationAction(identifier: QuickCare.tomorrow, title: L("Check tomorrow", "Yarın kontrol et"), options: [.authenticationRequired])
         UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: QuickCare.category, actions: [water, tomorrow], intentIdentifiers: [])])
+    }
+    static func test() async -> Bool {
+        guard await enable() else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = "Nurturia"
+        content.body = L("Your test reminder is working.", "Test bildirimin çalışıyor.")
+        content.sound = .default
+        do {
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "nurturia.test", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
+            return true
+        } catch { return false }
+    }
+    static func backupReminder(enabled: Bool) async {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: ["nurturia.backup"])
+        guard enabled, await enable() else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Nurturia"
+        content.body = L("Keep a fresh copy of your garden in Files.", "Bahçenin güncel bir kopyasını Dosyalar'da sakla.")
+        content.sound = .default
+        try? await center.add(UNNotificationRequest(identifier: "nurturia.backup", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 30 * 86400, repeats: true)))
     }
     static func enable() async -> Bool { (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
     static func refresh(plants: [Plant], vacationUntil: Date?) async {
@@ -339,6 +348,7 @@ import ImageIO
 
 
 final class PlantNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let action = response.actionIdentifier
         guard action == QuickCare.watered || action == QuickCare.tomorrow,

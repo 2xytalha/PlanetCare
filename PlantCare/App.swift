@@ -8,8 +8,9 @@ import CoreImage.CIFilterBuiltins
 import VisionKit
 import Vision
 import AVFoundation
+import ImageIO
 
-@main struct PlantCareApp: App {
+@main struct NurturiaApp: App {
     @UIApplicationDelegateAdaptor(PlantAppDelegate.self) private var appDelegate
     @StateObject private var store = PlantStore.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -23,7 +24,7 @@ import AVFoundation
                 .environment(\.locale, Locale(identifier: AppLanguage.code))
                 .environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight)
                 .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
-                .onChange(of: scenePhase, initial: true) { _, phase in if phase == .active { store.refreshNotifications(); if UserDefaults.standard.bool(forKey: "automaticLocalBackup") { _ = store.snapshot() } } }
+                .onChange(of: scenePhase, initial: true) { _, phase in if phase == .active { store.refreshNotifications(); store.cleanExports(); if UserDefaults.standard.bool(forKey: "automaticLocalBackup") { _ = store.snapshot() } } }
         }
     }
 }
@@ -347,7 +348,7 @@ struct CollectionView: View {
         }.pickerStyle(.menu)
     }
     private var empty: some View {
-        ContentUnavailableView(L("No plants", "Bitki bulunamadı"), systemImage: "leaf", description: Text(L("Add a plant or change your filters.", "Bitki ekle veya filtreleri değiştir.")))
+        GardenEmpty(symbol: "leaf", title: L("No plants", "Bitki bulunamadı"), message: L("Add a plant or change your filters.", "Bitki ekle veya filtreleri değiştir."))
     }
 }
 struct PlantTile: View {
@@ -627,7 +628,7 @@ struct PlantDetail: View {
                     .confirmationDialog(L("Have you already watered this plant?", "Bu bitkiyi suladın mı?"), isPresented: $confirmWater, titleVisibility: .visible) { Button(L("Yes, record watering", "Evet, sulamayı kaydet")) { store.water(id) } } message: { Text(L("Only water when the plant needs it.", "Yalnızca bitki ihtiyaç duyduğunda sula.")) }
                     .alert(L("Delete this plant and its history?", "Bitki ve bakım geçmişi silinsin mi?"), isPresented: $delete) { Button(L("Delete", "Sil"), role: .destructive) { store.remove(id); dismiss() }; Button(L("Cancel", "İptal"), role: .cancel) {} }
                     .task(id: journalItem) { if let item = journalItem, let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled { store.addJournalPhoto(id, data: data); journalItem = nil } }
-            } else { ContentUnavailableView(L("Plant unavailable", "Bitki bulunamadı"), systemImage: "leaf") }
+            } else { GardenEmpty(symbol: "leaf", title: L("Plant unavailable", "Bitki bulunamadı"), message: L("This plant is no longer in your garden.", "Bu bitki artık bahçende değil.")) }
         }
     }
 }
@@ -699,7 +700,7 @@ struct LibraryView: View {
                 }
                 Toggle(L("Favorites", "Favoriler"), isOn: $favoritesOnly)
             }
-            if filtered.isEmpty { ContentUnavailableView.search(text: query) }
+            if filtered.isEmpty { GardenEmpty(symbol: "magnifyingglass", title: L("No results", "Sonuç yok"), message: L("Try another search.", "Başka bir arama dene.")) }
             Section(L("\(filtered.count) plants", "\(filtered.count) bitki")) {
                 ForEach(filtered) { species in
                     VStack(alignment: .leading, spacing: 7) {
@@ -730,9 +731,10 @@ struct SettingsView: View {
     @AppStorage("reminderHour") private var hour = 9
     @AppStorage("appearance") private var appearance = "system"
     @State private var denied = false
-    #if PLANTCARE_DEMO_TOOLS
-    @State private var confirmDemoRemoval = false
-    #endif
+    @State private var testMessage = false
+    @State private var testOK = false
+    @State private var eraseConfirm = false
+    @AppStorage("backupReminder") private var backupReminder = false
     @AppStorage("hasOnboardedV2") private var hasOnboarded = false
     var body: some View {
         NavigationStack {
@@ -744,6 +746,11 @@ struct SettingsView: View {
                     }))
                     Picker(L("Reminder time", "Hatırlatma saati"), selection: $hour) { ForEach(0..<24) { h in Text(String(format: "%02d:00", h)).tag(h) } }.onChange(of: hour) { _, _ in store.refreshNotifications() }
                     Text(L("One reminder per scheduled day, grouped by plants due.", "Planlanan her gün için, kontrol bekleyen bitkileri birleştiren tek bildirim.")).font(.caption).foregroundStyle(.secondary)
+                    Button { Task { testOK = await Reminders.test(); testMessage = true } } label: { Label(L("Test notification", "Test bildirimi"), systemImage: "bell.badge") }
+                    Toggle(L("Monthly backup reminder", "Aylık yedekleme hatırlatıcısı"), isOn: $backupReminder)
+                        .onChange(of: backupReminder) { _, enabled in
+                            Task { if enabled { let granted = await Reminders.enable(); if !granted { backupReminder = false; denied = true; return } }; await Reminders.backupReminder(enabled: enabled) }
+                        }
                 }
                 Section(L("Appearance", "Görünüm")) {
                     Picker(L("Theme", "Tema"), selection: $appearance) {
@@ -775,20 +782,18 @@ struct SettingsView: View {
                         }.navigationTitle(L("Shortcuts", "Kestirmeler")).navigationBarTitleDisplayMode(.inline)
                     } label: { Label(L("Shortcuts", "Kestirmeler"), systemImage: "square.on.square") }
                 }
-                Section(L("Privacy", "Gizlilik")) { Text(L("Your garden is stored locally unless you export a backup. No account or internet connection required.", "Yedek dışa aktarmadığın sürece bahçen cihazında saklanır. Hesap veya internet bağlantısı gerekmez.")) }
-                #if PLANTCARE_DEMO_TOOLS
-                Section("DEBUG") {
-                    LabeledContent(L("Demo plants", "Test bitkileri"), value: "\(store.demoCount)")
-                    Button { store.addDemoGarden() } label: { Label(L("Add test data", "Test verisi ekle"), systemImage: "ladybug") }
-                        .disabled(store.demoCount > 0)
-                    Button(role: .destructive) { confirmDemoRemoval = true } label: { Label(L("Remove test data", "Test verilerini sil"), systemImage: "trash") }
-                        .disabled(store.demoCount == 0)
-                    Text(L("Synthetic records and illustrated photos. Real plants remain unchanged. Demo plants do not send reminders. This menu is temporary.", "Yapay kayıtlar ve temsili fotoğraflar. Gerçek bitkiler değişmez. Test bitkileri bildirim göndermez. Bu menü geçicidir.")).font(.caption).foregroundStyle(.secondary)
+                Section(L("Privacy", "Gizlilik")) {
+                    Text(L("Your garden is stored locally unless you export a backup. No account or internet connection required.", "Yedek dışa aktarmadığın sürece bahçen cihazında saklanır. Hesap veya internet bağlantısı gerekmez."))
+                    NavigationLink { NurturiaHelp(privacy: true) } label: { Label(L("Privacy policy", "Gizlilik politikası"), systemImage: "hand.raised") }
+                    Button(role: .destructive) { eraseConfirm = true } label: { Label(L("Erase local garden data", "Yerel bahçe verilerini sil"), systemImage: "trash") }
                 }
-                #endif
+                Section(L("Help", "Yardım")) {
+                    NavigationLink { NurturiaHelp() } label: { Label(L("Help and FAQ", "Yardım ve SSS"), systemImage: "questionmark.circle") }
+                    Link(destination: URL(string: "https://github.com/2xytalha/PlanetCare/issues/new")!) { Label(L("Feedback and bugs", "Geri bildirim ve hatalar"), systemImage: "bubble.left.and.bubble.right") }
+                }
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "0.8.0")
+                    LabeledContent(L("Version", "Sürüm"), value: "1.0.0")
                     NavigationLink {
                         DeveloperView()
                     } label: {
@@ -799,13 +804,14 @@ struct SettingsView: View {
                         }
                     }
                 }
-            }.navigationTitle(L("Settings", "Ayarlar"))
-                #if PLANTCARE_DEMO_TOOLS
-                .confirmationDialog(L("Remove only test data?", "Yalnızca test verileri silinsin mi?"), isPresented: $confirmDemoRemoval, titleVisibility: .visible) {
-                    Button(L("Remove test data", "Test verilerini sil"), role: .destructive) { store.removeDemoGarden() }
+            }.scrollContentBackground(.hidden).background(gardenBackground).navigationTitle(L("Settings", "Ayarlar"))
+                .confirmationDialog(L("Erase your entire local garden?", "Tüm yerel bahçen silinsin mi?"), isPresented: $eraseConfirm, titleVisibility: .visible) {
+                    Button(L("Erase garden", "Bahçeyi sil"), role: .destructive) { if store.eraseGarden() { backupReminder = false } }
                     Button(L("Cancel", "İptal"), role: .cancel) {}
-                }
-                #endif
+                } message: { Text(L("Plants, photos, history and local snapshots will be removed. External copies remain. This cannot be undone.", "Bitkiler, fotoğraflar, geçmiş ve yerel yedekler silinir. Harici kopyalar kalır. Geri alınamaz.")) }
+                .alert(L("Test notification", "Test bildirimi"), isPresented: $testMessage) {
+                    Button(L("OK", "Tamam")) {}
+                } message: { Text(testOK ? L("A test notification was scheduled for five seconds from now.", "Beş saniye sonrası için test bildirimi planlandı.") : L("Notification permission is unavailable.", "Bildirim izni kullanılamıyor.")) }
                 .alert(L("Notifications are disabled", "Bildirimler kapalı"), isPresented: $denied) { Button(L("OK", "Tamam")) {} } message: { Text(L("Allow notifications in iOS Settings.", "iOS Ayarları'ndan bildirimlere izin ver.")) }
         }
     }
@@ -840,6 +846,8 @@ struct OnboardingView: View {
     @AppStorage("remindersEnabled") private var reminders = false
     @State private var page = 0
     @State private var requesting = false
+    @State private var migrate = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let symbols = ["leaf.fill", "drop.fill", "bell.badge"]
     private var titles: [String] { [L("A little more green.", "Biraz daha yeşil."), L("Listen to your plants.", "Bitkilerini dinle."), L("Never forget a check.", "Kontrolleri unutma.")] }
     private var messages: [String] { [L("Create a personal garden. Keep every plant, photo and care memory in one peaceful space.", "Kendi bahçeni oluştur. Bitkilerin, fotoğrafların ve bakım anıların huzurlu bir alanda toplansın."), L("Check the soil before watering. If it is still moist, postpone the check. Your routine learns from your observations.", "Sulamadan önce toprağı kontrol et. Hâlâ nemliyse ertele. Bakım düzenin gözlemlerinden öğrensin."), L("Choose gentle, grouped reminders for upcoming soil checks. No account, no ads. Your garden stays on your device.", "Yaklaşan toprak kontrolleri için sade, toplu bildirimler seç. Hesap yok, reklam yok. Bahçen cihazında kalsın.")] }
@@ -876,7 +884,7 @@ struct OnboardingView: View {
             }.accessibilityLabel(L("Page \(page + 1) of 3", "3 sayfadan \(page + 1). sayfa"))
             VStack(spacing: 12) {
                 Button {
-                    if page < 2 { withAnimation(.easeInOut(duration: 0.25)) { page += 1 } }
+                    if page < 2 { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { page += 1 } }
                     else { requesting = true; Task { reminders = await Reminders.enable(); store.refreshNotifications(); requesting = false; finish() } }
                 } label: {
                     HStack {
@@ -885,9 +893,12 @@ struct OnboardingView: View {
                         if page < 2 { Image(systemName: "arrow.right") }
                     }.font(.headline).frame(maxWidth: .infinity).padding(.vertical, 9)
                 }.buttonStyle(.borderedProminent).tint(leaf).disabled(requesting)
+                if page == 0 { Button { migrate = true } label: { Label(L("Restore an older backup", "Eski yedeği geri yükle"), systemImage: "externaldrive") }.font(.subheadline) }
                 if page == 2 { Button(L("Not now", "Şimdi değil")) { finish() }.disabled(requesting).font(.subheadline) }
             }.padding(.horizontal, 24).padding(.bottom, 18)
         }.background(gardenBackground).tint(leaf).interactiveDismissDisabled()
+            .sheet(isPresented: $migrate) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done", "Bitti")) { migrate = false } } } } }
+            .sensoryFeedback(.selection, trigger: page)
     }
     private func finish() { completed = true; dismiss() }
 }
@@ -901,12 +912,12 @@ struct SpeciesGuide: View {
     let species: Species
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Label(species.light, systemImage: "sun.max").font(.caption)
-            Label(species.humidity, systemImage: "humidity").font(.caption)
-            Label(species.verifiedSoil ?? species.soil, systemImage: "leaf").font(.caption)
-            Label(species.verifiedTemperature ?? species.temperature, systemImage: "thermometer.medium").font(.caption)
-            if species.verifiedSoil != nil || species.verifiedTemperature != nil { Link("RHS", destination: URL(string: "https://www.rhs.org.uk/plants/types/houseplants")!).font(.caption) }
-            else { Text(L("General guidance; species-specific ranges are not verified.", "Genel rehber; türe özel aralıklar doğrulanmadı.")).font(.caption2).foregroundStyle(.secondary) }
+            Label(species.refinedLight, systemImage: "sun.max").font(.caption)
+            Label(species.refinedHumidity, systemImage: "humidity").font(.caption)
+            Label(species.refinedSoil, systemImage: "leaf").font(.caption)
+            Label(species.refinedTemperature, systemImage: "thermometer.medium").font(.caption)
+            Link(L("Care reference (RHS)", "Bakım kaynağı (RHS)"), destination: URL(string: species.sourceURL)!).font(.caption)
+            Text(L("Guidance by growth habit; confirm exact needs for your species and conditions.", "Büyüme biçimine göre rehber; türün ve ortamın için kesin ihtiyaçları doğrula.")).font(.caption2).foregroundStyle(.secondary)
             if species.petWarning {
                 Label(L("Toxicity concern for pets", "Evcil hayvanlar için toksisite riski"), systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 Text(L("Keep away from pets. Contact a veterinarian if ingested.", "Evcil hayvanlardan uzak tut. Yutulursa veterinere danış.")).font(.caption).foregroundStyle(.secondary)
@@ -1016,7 +1027,7 @@ struct GrowthGallery: View {
                 let entries = p.events.filter { $0.photo != nil && (!monthOnly || Calendar.current.isDate($0.date, equalTo: Date(), toGranularity: .month)) }.sorted { $0.date > $1.date }
                 Toggle(L("Monthly photos", "Aylık fotoğraflar"), isOn: $monthOnly).padding(.horizontal, 16).padding(.top, 12)
                 if entries.isEmpty {
-                    ContentUnavailableView(L("No journal photos", "Günlük fotoğrafı yok"), systemImage: "photo", description: Text(L("Add photos from the plant's care screen.", "Bitkinin bakım ekranından fotoğraf ekle.")))
+                    GardenEmpty(symbol: "photo", title: L("No journal photos", "Günlük fotoğrafı yok"), message: L("Add photos from the plant's care screen.", "Bitkinin bakım ekranından fotoğraf ekle."))
                 } else {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         if entries.count >= 2 {
@@ -1059,6 +1070,9 @@ struct BackupView: View {
     @State private var replaceWarning = false
     @State private var message = ""
     @State private var showingMessage = false
+    @State private var csvDocument = GardenCSVDocument()
+    @State private var csvExporting = false
+    @AppStorage("lastExternalBackup") private var lastExternalBackup = 0.0
     var body: some View {
         Form {
             Section {
@@ -1075,6 +1089,9 @@ struct BackupView: View {
                     catch { showError(error) }
                 } label: { Label(L("Create backup", "Yedek oluştur"), systemImage: "square.and.arrow.up") }
                 Text(L("The file is not encrypted. It contains your plant photos and notes. Keep it private. Maximum file size: 100 MB.", "Dosya şifrelenmez. Bitki fotoğrafların ve notların içerir. Özel tut. En fazla 100 MB.")).font(.caption).foregroundStyle(.secondary)
+                if lastExternalBackup > 0 { LabeledContent(L("Last exported backup", "Son dışa aktarılan yedek"), value: Date(timeIntervalSince1970: lastExternalBackup).formatted(date: .abbreviated, time: .omitted)) }
+                Button { csvDocument = GardenCSVDocument(data: Data(GardenExport.csv(store.plants).utf8)); csvExporting = true } label: { Label(L("Export CSV", "CSV dışa aktar"), systemImage: "tablecells") }
+                Text(L("CSV is for spreadsheets, not restoration. Water and height use mL and cm.", "CSV tablo içindir, geri yükleme için değildir. Su ve boy mL ve cm birimlerindedir.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Automatic local backup", "Otomatik yerel yedek")) {
                 LocalBackupControls { backup in pending = backup }
@@ -1097,9 +1114,10 @@ struct BackupView: View {
             }
         }
         .navigationTitle(L("Backup", "Yedekleme"))
+        .fileExporter(isPresented: $csvExporting, document: csvDocument, contentType: .commaSeparatedText, defaultFilename: "Nurturia-garden") { result in if case .failure(let error) = result { showError(error) }; csvDocument = GardenCSVDocument() }
         .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "Nurturia-" + Date().formatted(.iso8601.year().month().day())) { result in
             document = GardenBackupDocument()
-            switch result { case .success: message = L("Backup saved.", "Yedek kaydedildi."); showingMessage = true; case .failure(let error): showError(error) }
+            switch result { case .success: lastExternalBackup = Date().timeIntervalSince1970; message = L("Backup saved.", "Yedek kaydedildi."); showingMessage = true; case .failure(let error): showError(error) }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             do {
@@ -1111,7 +1129,7 @@ struct BackupView: View {
                 guard bytes.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
                 let backup = try JSONDecoder().decode(GardenBackup.self, from: bytes)
                 try backup.validate()
-                pending = backup
+                pending = backup.removingDemoRecords()
             } catch { showError(error) }
         }
         .confirmationDialog(L("Replace all current plants and history?", "Mevcut tüm bitkiler ve geçmiş değiştirilsin mi?"), isPresented: $replaceWarning, titleVisibility: .visible) {
@@ -1185,13 +1203,13 @@ struct GardenStatusIntent: AppIntent {
             plants = try JSONDecoder().decode([Plant].self, from: Data(contentsOf: file))
         } else { plants = [] }
         let water = plants.filter { $0.isDue() }.count
-        let care = plants.filter(\.isActive).reduce(0) { $0 + ($1.carePlans ?? []).filter { $0.isDue() }.count }
+        let care = plants.filter { $0.isActive && !$0.paused() }.reduce(0) { $0 + ($1.carePlans ?? []).filter { $0.isDue() }.count + ($1.customTasks ?? []).filter { $0.isDue() }.count }
         let result = L("\(water) soil checks, \(care) other care checks due. Water only if needed.", "\(water) toprak kontrolü, \(care) diğer bakım kontrolü bekliyor. Yalnızca ihtiyaç varsa sula.")
         return .result(value: result)
     }
 }
 
-struct PlantCareShortcuts: AppShortcutsProvider {
+struct NurturiaShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: GardenStatusIntent(), phrases: ["Check my plants in \(.applicationName)", "Plant care status in \(.applicationName)"], shortTitle: "Care status", systemImageName: "leaf.fill")
     }
@@ -1211,7 +1229,7 @@ struct SavedGardenView: View {
                 Text(wishlist ? L("Keep track of plants you would love to own. Move them into your garden when you get them.", "Sahip olmak istediğin bitkileri kaydet. Aldığında bahçene taşı.") : L("Remember plants you no longer care for. Their photos and history remain available, without reminders.", "Artık bakımını yapmadığın bitkileri hatırla. Fotoğrafları ve geçmişi korunur, bildirim gönderilmez.")).font(.subheadline).foregroundStyle(.secondary)
             }
             if items.isEmpty {
-                ContentUnavailableView(wishlist ? L("Wishlist is empty", "İstek listesi boş") : L("Archive is empty", "Arşiv boş"), systemImage: wishlist ? "heart" : "archivebox")
+                GardenEmpty(symbol: wishlist ? "heart" : "archivebox", title: wishlist ? L("Wishlist is empty", "İstek listesi boş") : L("Archive is empty", "Arşiv boş"), message: L("Your saved plants will appear here.", "Kaydettiğin bitkiler burada görünecek."))
             }
             ForEach(items) { plant in
                 NavigationLink { PlantDetail(id: plant.id) } label: {
@@ -1260,7 +1278,7 @@ struct LightAssessmentView: View {
             }
             if let p = store.plant(plantID), let species = Species.match(p.species) {
                 Section(L("Species preference", "Türün ışık tercihi")) {
-                    Label(species.light, systemImage: "leaf").foregroundStyle(.secondary)
+                    Label(species.refinedLight, systemImage: "leaf").foregroundStyle(.secondary)
                 }
             }
             Section {
@@ -1448,6 +1466,7 @@ struct GardenStatsView: View {
                         Text(L("Totals only include amounts you actually recorded.", "Toplam yalnızca gerçekten kaydettiğin miktarları içerir.")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                GardenReportShare(data: data)
                 distribution(L("Care types", "Bakım türleri"), data.groups)
                 if plantID == nil { distribution(L("Rooms", "Odalar"), data.rooms) }
                 if !data.activities.isEmpty {
@@ -1725,6 +1744,8 @@ struct CareHistoryEditor: View {
     @State private var draft: CareEvent?
     @State private var remove: CareEvent?
     @State private var undo: Plant?
+    @State private var kind: CareKind?
+    @State private var period = 0
     var body: some View {
         List {
             Section {
@@ -1734,8 +1755,22 @@ struct CareHistoryEditor: View {
                     Button { if store.save(undo) { self.undo = nil } } label: { Label(L("Undo last correction", "Son düzeltmeyi geri al"), systemImage: "arrow.uturn.backward") }
                 }
             }
+            Section(L("Filters", "Filtreler")) {
+                Picker(L("Care type", "Bakım türü"), selection: $kind) {
+                    Text(L("All", "Tümü")).tag(CareKind?.none)
+                    ForEach(CareKind.allCases) { k in Text(k.title).tag(Optional(k)) }
+                }
+                Picker(L("Period", "Dönem"), selection: $period) {
+                    Text(L("All time", "Tümü")).tag(0)
+                    Text(L("7 days", "7 gün")).tag(7)
+                    Text(L("30 days", "30 gün")).tag(30)
+                    Text(L("90 days", "90 gün")).tag(90)
+                }
+            }
             Section(L("Care journal", "Bakım günlüğü")) {
-                ForEach((store.plant(plantID)?.events ?? []).sorted { $0.date > $1.date }) { event in
+                let entries = GardenHistoryFilter.events(store.plant(plantID)?.events ?? [], kind: kind, period: period)
+                if entries.isEmpty { GardenEmpty(symbol: "book.closed", title: L("No records yet", "Henüz kayıt yok"), message: L("Try a different filter or add a care record.", "Başka bir filtre dene veya bakım kaydı ekle.")) }
+                ForEach(entries) { event in
                     Button { draft = event } label: { CareEventRow(event: event) }.buttonStyle(.plain)
                         .swipeActions { Button(role: .destructive) { remove = event } label: { Label(L("Delete", "Sil"), systemImage: "trash") } }
                 }
@@ -1856,6 +1891,7 @@ struct GrowthVideoButton: View {
     var body: some View {
         VStack(alignment: .leading) {
             Button {
+                if let old = output { try? FileManager.default.removeItem(at: old) }; output = nil
                 busy = true; failed = false
                 let names = Array(entries.reversed().compactMap(\.photo).suffix(30))
                 let files = names.compactMap { store.photoURL($0) }
@@ -1887,11 +1923,12 @@ enum GrowthMovie {
         var frames = 0
         do {
             for file in files {
-                guard let image = UIImage(contentsOfFile: file.path), let pool = adaptor.pixelBufferPool else { continue }
+                guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary), let pool = adaptor.pixelBufferPool else { continue }
                 var value: CVPixelBuffer?
                 guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &value) == kCVReturnSuccess, let buffer = value else { throw CocoaError(.fileWriteUnknown) }
                 CVPixelBufferLockBaseAddress(buffer, [])
-                if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: size, height: size, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue), let cg = image.cgImage {
+                if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: size, height: size, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) {
+                    let cg = image
                     context.setFillColor(UIColor.black.cgColor); context.fill(CGRect(x: 0, y: 0, width: size, height: size))
                     let scale = min(CGFloat(size) / CGFloat(cg.width), CGFloat(size) / CGFloat(cg.height))
                     let w = CGFloat(cg.width) * scale, h = CGFloat(cg.height) * scale
@@ -1994,12 +2031,14 @@ struct PlantProfileEditor: View {
     @State private var purchase: Date
     @State private var tags: String
     @State private var paused: Bool
+    @State private var notifications: Bool
     @State private var until: Date
     init(plant: Plant) {
         self.plant = plant
         _favorite = State(initialValue: plant.favorite == true); _pinned = State(initialValue: plant.pinned == true)
         _status = State(initialValue: plant.status); _hasPurchase = State(initialValue: plant.purchasedAt != nil)
         _purchase = State(initialValue: plant.purchasedAt ?? Date()); _tags = State(initialValue: (plant.personalTags ?? []).joined(separator: ", "))
+        _notifications = State(initialValue: plant.notificationsDisabled != true)
         _paused = State(initialValue: plant.paused()); _until = State(initialValue: plant.pausedUntil.flatMap { $0 > Date() ? $0 : nil } ?? Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date())
     }
     var body: some View {
@@ -2020,6 +2059,7 @@ struct PlantProfileEditor: View {
                 Text(L("Separate tags with commas.", "Etiketleri virgülle ayır.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Pause reminders", "Bakımı duraklat")) {
+                Toggle(L("Plant notifications", "Bitki bildirimleri"), isOn: $notifications)
                 Toggle(L("Pause reminders", "Hatırlatmaları duraklat"), isOn: $paused)
                 if paused { DatePicker(L("Resume on", "Devam tarihi"), selection: $until, in: (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date())..., displayedComponents: .date) }
                 Text(L("Schedules and history are kept. Overdue checks resume on the selected date.", "Planlar ve geçmiş korunur. Gecikmiş kontroller seçilen tarihte devam eder.")).font(.caption).foregroundStyle(.secondary)
@@ -2034,6 +2074,7 @@ struct PlantProfileEditor: View {
                         current.purchasedAt = hasPurchase ? purchase : nil
                         current.personalTags = Array(Set(tags.split(separator: ",").map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(50)) }.filter { !$0.isEmpty })).sorted().prefix(20).map { $0 }
                         current.pausedUntil = paused ? Calendar.current.startOfDay(for: until) : nil
+                        current.notificationsDisabled = !notifications
                         if store.save(current) { dismiss() }
                     }
                 }
@@ -2103,5 +2144,82 @@ struct PlantShareView: View {
             if !plant.species.isEmpty { Text(plant.species).font(.subheadline).italic() }
             if plant.status != .unknown { Label(plant.status.title, systemImage: plant.status.symbol).font(.caption) }
         }.padding(22).foregroundStyle(forest).background(cream, in: RoundedRectangle(cornerRadius: 28))
+    }
+}
+
+
+struct GardenCSVDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.commaSeparatedText] }
+    var data: Data
+    init(data: Data = Data()) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+struct GardenEmpty: View {
+    let symbol: String
+    let title: String
+    let message: String
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle().fill(leaf.opacity(0.12)).frame(width: 82, height: 82)
+                Image(systemName: symbol).font(.system(size: 33, weight: .light)).foregroundStyle(leaf)
+            }.accessibilityHidden(true)
+            Text(title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+            Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.padding(24).frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+    }
+}
+struct NurturiaHelp: View {
+    var privacy = false
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                BrandMark(size: 64).frame(maxWidth: .infinity)
+                if privacy {
+                    faq(L("Your data stays yours", "Verilerin sana ait"), L("No account, tracking, analytics, ads or backend. Plant records, photos and preferences are local. Camera and photo selection are used only when you choose them. Notifications are local. Exports and shares leave the app only when you choose. External links open your browser. Device backups follow system settings.", "Hesap, takip, analiz, reklam veya sunucu yok. Bitki kayıtları, fotoğraflar ve tercihler yerelde saklanır. Kamera ve fotoğraf seçimi yalnızca sen istediğinde kullanılır. Bildirimler yereldir. Yedekler ve paylaşımlar yalnızca sen seçtiğinde uygulama dışına çıkar. Harici bağlantılar tarayıcıyı açar. Cihaz yedekleri sistem ayarlarına bağlıdır."))
+                    faq(L("Erase garden", "Bahçeyi sil"), L("Use Settings → Privacy to erase local garden records. External copies must be removed separately.", "Yerel bahçe kayıtlarını silmek için Ayarlar → Gizlilik bölümünü kullan. Harici kopyaları ayrıca silmelisin."))
+                } else {
+                    faq(L("When should I water?", "Ne zaman sulamalıyım?"), L("Reminders mean inspect the soil, not water automatically. If moist, postpone. Record watering only after doing it.", "Hatırlatıcı toprağı kontrol etmen içindir, otomatik sulama talimatı değildir. Nemliyse ertele; gerçekten suladıktan sonra kaydet."))
+                    faq(L("Why did my schedule change?", "Planım neden değişti?"), L("Adaptive mode learns from moist-soil feedback and actual watering intervals.", "Uyarlanabilir mod gerçek sulama aralıklarından ve nem geri bildiriminden öğrenir."))
+                    faq(L("How do I move from PlantCare?", "PlantCare'den nasıl geçerim?"), L("Export a JSON backup in the old app, then open Backup & restore in Nurturia. Check your photos before deleting the old app.", "Eski uygulamadan JSON yedeği al, Nurturia'da Yedekleme ve geri yükleme bölümünden aç. Eski uygulamayı silmeden fotoğraflarını kontrol et."))
+                    faq(L("Why are reminders missing?", "Bildirimler neden gelmiyor?"), L("Check iOS permission, plant notifications, vacation mode and resume dates. Try a test notification in Settings.", "iOS iznini, bitki bildirimlerini, tatil modunu ve devam tarihini kontrol et. Ayarlardan test bildirimi gönder."))
+                    faq(L("Is plant health a diagnosis?", "Bitki sağlık durumu teşhis mi?"), L("No. It records your observations. Check species-specific sources for care and pet safety.", "Hayır. Kendi gözlemlerini kaydeder. Bakım ve evcil hayvan güvenliği için türe özel kaynaklara bak."))
+                }
+            }.padding(18)
+        }.background(gardenBackground).navigationTitle(privacy ? L("Privacy policy", "Gizlilik politikası") : L("Help and FAQ", "Yardım ve SSS"))
+    }
+    private func faq(_ title: String, _ message: String) -> some View {
+        GardenCard(tint: leaf) { VStack(alignment: .leading, spacing: 8) { Text(title).font(.headline); Text(message).font(.subheadline).foregroundStyle(.secondary) } }
+    }
+}
+struct GardenReportShare: View {
+    let data: GardenInsights
+    @State private var url: URL?
+    @State private var failed = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                let renderer = ImageRenderer(content: report.frame(width: 340))
+                renderer.scale = 2
+                guard let bytes = renderer.uiImage?.pngData() else { failed = true; return }
+                if let url { try? FileManager.default.removeItem(at: url) }
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("Nurturia-report-\(UUID().uuidString).png")
+                do { try bytes.write(to: file, options: .atomic); url = file; failed = false } catch { failed = true }
+            } label: { Label(L("Create garden summary", "Bahçe özeti oluştur"), systemImage: "chart.bar.doc.horizontal") }.buttonStyle(.bordered)
+            if let url { ShareLink(item: url) { Label(L("Share garden summary", "Bahçe özetini paylaş"), systemImage: "square.and.arrow.up") } }
+            if failed { Text(L("Image could not be created.", "Görsel oluşturulamadı.")).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+    private var report: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack { Image("NurtureHeart").resizable().renderingMode(.template).scaledToFit().frame(width: 44, height: 44); Text("nurturia").font(.system(.largeTitle, design: .rounded, weight: .bold)) }
+            Text(L("Garden statistics", "Bahçe istatistikleri")).font(.title2.bold())
+            LabeledContent(L("Active plants", "Aktif bitkiler"), value: "\(data.active)")
+            LabeledContent(L("Waterings", "Sulamalar"), value: "\(data.waterings)")
+            LabeledContent(L("Recorded water", "Kayıtlı su"), value: CareUnits.volume(data.waterML))
+            LabeledContent(L("Journal photos", "Günlük fotoğrafları"), value: "\(data.photos)")
+            Text(Date().formatted(date: .abbreviated, time: .omitted)).font(.caption)
+        }.padding(24).foregroundStyle(forest).background(cream)
     }
 }

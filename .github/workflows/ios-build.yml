@@ -28,8 +28,13 @@ jobs:
           fi
       - name: Core logic tests
         run: |
-          swiftc -D PLANTCARE_DEMO_TOOLS PlantCare/Models.swift Tests/CoreTests.swift -o "$RUNNER_TEMP/plantcare-tests"
+          swiftc PlantCare/Models.swift Tests/CoreTests.swift -o "$RUNNER_TEMP/plantcare-tests"
           "$RUNNER_TEMP/plantcare-tests"
+      - name: Validate privacy and brand resources
+        run: |
+          plutil -lint PlantCare/PrivacyInfo.xcprivacy
+          python3 Tests/brand_check.py
+          if grep -R 'PLANTCARE_DEMO_TOOLS' PlantCare PlantCare.xcodeproj; then echo "Demo compilation flag remains"; exit 1; fi
       - name: Build unsigned iPhoneOS app
         run: |
           set -o pipefail
@@ -40,6 +45,9 @@ jobs:
           set -euo pipefail
           APP="$RUNNER_TEMP/DeviceBuild/Build/Products/Release-iphoneos/PlantCare.app"
           test -f "$APP/PlantCare"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          test -d "$APP/LaunchScreen.storyboardc" || test -d "$APP/Base.lproj/LaunchScreen.storyboardc"
+          test "$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")" = "com.talhaates.nurturia"
           xcrun lipo "$APP/PlantCare" -verify_arch arm64
           xcrun vtool -show-build "$APP/PlantCare" | tee "$RUNNER_TEMP/platform.log"
           grep -Eq 'platform[[:space:]]+IOS([[:space:]]|$)' "$RUNNER_TEMP/platform.log"
@@ -87,7 +95,7 @@ jobs:
             echo '::warning::Release token not configured; IPA remains available as a workflow artifact.'
             exit 0
           fi
-          [[ "$VERSION" =~ ^0\.[0-9]+\.[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           unzip -tq ipa/PlantCare-unsigned.ipa
           tag="v$VERSION"
           if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
@@ -96,4 +104,4 @@ jobs:
           fi
           mv ipa/PlantCare-unsigned.ipa "ipa/Nurturia-v$VERSION-unsigned.ipa"
           printf '%s\n\n%s\n' 'Unsigned ARM64 IPA for physical iPhone; sign before installation.' "Source commit: $SOURCE_SHA. See CHANGELOG.md at this tag for details." > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" "ipa/Nurturia-v$VERSION-unsigned.ipa" --repo "$GH_REPO" --target "$SOURCE_SHA" --title "Nurturia v$VERSION" --prerelease --latest=false --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "ipa/Nurturia-v$VERSION-unsigned.ipa" --repo "$GH_REPO" --target "$SOURCE_SHA" --title "Nurturia v$VERSION" --latest --notes-file "$RUNNER_TEMP/notes.md"

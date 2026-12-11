@@ -1,3 +1,11 @@
+## 1.0.0
+- Bundle ID com.talhaates.nurturia; welcome backup restore; old QR scheme preserved. Demo code and flags removed; demo records omitted on import.
+- Launch screen, dark/tinted icon variants, icon structural checks, unified empty states, reduced-motion onboarding.
+- Per-plant notifications, notification test, monthly backup reminder, CSV, journal filters, summary image, FAQ, privacy policy, confirmed garden deletion.
+- ImageIO downsampling and temporary export cleanup; expanded core and resource tests.
+- Additional translations and growth-habit care profiles. Full language coverage and individual species verification are not certified; device testing outstanding.
+- Normal GitHub release on successful unsigned arm64 build.
+
 ## 0.8.0 — Nurturia
 - New heart/leaf identity, native tab bar, warm cards, guarded iOS 26 glass and older-OS material fallback.
 - Prominent dashboard stats, per-plant and lifetime analytics, monthly counts, chart selection, measured-water and group distributions.

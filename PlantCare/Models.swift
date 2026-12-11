@@ -75,6 +75,8 @@ struct Plant: Codable, Identifiable, Equatable {
     var purchasedAt: Date? = nil
     var personalTags: [String]? = nil
     var pausedUntil: Date? = nil
+    var notificationsDisabled: Bool? = nil
+    var sendsReminders: Bool { isActive && !isDemo && notificationsDisabled != true }
     var status: GardenHealth { GardenHealth(rawValue: healthStatus ?? "") ?? .unknown }
     func scheduled(_ date: Date, calendar: Calendar = .current) -> Date {
         guard let pausedUntil else { return date }
@@ -359,6 +361,35 @@ enum AppLanguage {
         return choices.contains(code) ? code : "en"
     }
     static let translated: [String: [String: String]] = [
+        "Test notification": ["de": "Testbenachrichtigung", "fr": "Notification de test", "es": "Notificación de prueba", "it": "Notifica di prova", "pt": "Notificação de teste", "ru": "Тестовое уведомление", "ja": "テスト通知", "ko": "테스트 알림", "zh": "测试通知", "ar": "إشعار تجريبي"],
+        "Monthly backup reminder": ["de": "Monatliche Sicherungserinnerung", "fr": "Rappel de sauvegarde mensuel", "es": "Recordatorio mensual de copia", "it": "Promemoria backup mensile", "pt": "Lembrete mensal de backup", "ru": "Ежемесячное напоминание о копии", "ja": "毎月のバックアップ通知", "ko": "월간 백업 알림", "zh": "每月备份提醒", "ar": "تذكير شهري بالنسخ الاحتياطي"],
+        "Plant notifications": ["de": "Pflanzenbenachrichtigungen", "fr": "Notifications de plante", "es": "Notificaciones de planta", "it": "Notifiche della pianta", "pt": "Notificações da planta", "ru": "Уведомления растения", "ja": "植物の通知", "ko": "식물 알림", "zh": "植物通知", "ar": "إشعارات النبات"],
+        "Restore an older backup": ["de": "Alte Sicherung wiederherstellen", "fr": "Restaurer une ancienne sauvegarde", "es": "Restaurar copia anterior", "it": "Ripristina backup precedente", "pt": "Restaurar backup anterior", "ru": "Восстановить старую копию", "ja": "以前のバックアップを復元", "ko": "이전 백업 복원", "zh": "恢复旧备份", "ar": "استعادة نسخة احتياطية سابقة"],
+        "Export CSV": ["de": "CSV exportieren", "fr": "Exporter CSV", "es": "Exportar CSV", "it": "Esporta CSV", "pt": "Exportar CSV", "ru": "Экспорт CSV", "ja": "CSVを書き出す", "ko": "CSV 내보내기", "zh": "导出 CSV", "ar": "تصدير CSV"],
+        "Privacy policy": ["de": "Datenschutzrichtlinie", "fr": "Politique de confidentialité", "es": "Política de privacidad", "it": "Informativa sulla privacy", "pt": "Política de privacidade", "ru": "Политика конфиденциальности", "ja": "プライバシーポリシー", "ko": "개인정보 처리방침", "zh": "隐私政策", "ar": "سياسة الخصوصية"],
+        "Help": ["de": "Hilfe", "fr": "Aide", "es": "Ayuda", "it": "Aiuto", "pt": "Ajuda", "ru": "Помощь", "ja": "ヘルプ", "ko": "도움말", "zh": "帮助", "ar": "مساعدة"],
+        "Help and FAQ": ["de": "Hilfe und FAQ", "fr": "Aide et FAQ", "es": "Ayuda y preguntas frecuentes", "it": "Aiuto e FAQ", "pt": "Ajuda e FAQ", "ru": "Помощь и вопросы", "ja": "ヘルプとFAQ", "ko": "도움말 및 FAQ", "zh": "帮助与常见问题", "ar": "المساعدة والأسئلة الشائعة"],
+        "Feedback and bugs": ["de": "Feedback und Fehler", "fr": "Avis et bugs", "es": "Comentarios y errores", "it": "Feedback e bug", "pt": "Feedback e erros", "ru": "Отзывы и ошибки", "ja": "フィードバックと不具合", "ko": "피드백 및 버그", "zh": "反馈与错误", "ar": "ملاحظات وأخطاء"],
+        "Erase local garden data": ["de": "Lokale Gartendaten löschen", "fr": "Effacer les données locales", "es": "Borrar datos locales", "it": "Elimina dati locali", "pt": "Apagar dados locais", "ru": "Удалить локальные данные", "ja": "庭のローカルデータを削除", "ko": "로컬 정원 데이터 삭제", "zh": "删除本地花园数据", "ar": "مسح بيانات الحديقة المحلية"],
+        "Filters": ["de": "Filter", "fr": "Filtres", "es": "Filtros", "it": "Filtri", "pt": "Filtros", "ru": "Фильтры", "ja": "フィルター", "ko": "필터", "zh": "筛选", "ar": "عوامل التصفية"],
+        "Care type": ["de": "Pflegeart", "fr": "Type de soin", "es": "Tipo de cuidado", "it": "Tipo di cura", "pt": "Tipo de cuidado", "ru": "Тип ухода", "ja": "ケアの種類", "ko": "관리 유형", "zh": "养护类型", "ar": "نوع العناية"],
+        "Create garden summary": ["de": "Gartenübersicht erstellen", "fr": "Créer le résumé du jardin", "es": "Crear resumen del jardín", "it": "Crea riepilogo del giardino", "pt": "Criar resumo do jardim", "ru": "Создать сводку сада", "ja": "庭の概要を作成", "ko": "정원 요약 만들기", "zh": "创建花园摘要", "ar": "إنشاء ملخص الحديقة"],
+        "Share garden summary": ["de": "Gartenübersicht teilen", "fr": "Partager le résumé du jardin", "es": "Compartir resumen del jardín", "it": "Condividi riepilogo", "pt": "Compartilhar resumo do jardim", "ru": "Поделиться сводкой сада", "ja": "庭の概要を共有", "ko": "정원 요약 공유", "zh": "分享花园摘要", "ar": "مشاركة ملخص الحديقة"],
+        "Let's grow together.": ["de": "Lass uns gemeinsam wachsen.", "fr": "Grandissons ensemble.", "es": "Crezcamos juntos.", "it": "Cresciamo insieme.", "pt": "Vamos crescer juntos.", "ru": "Давайте расти вместе.", "ja": "一緒に育てよう。", "ko": "함께 자라요.", "zh": "一起成长吧。", "ar": "لننمُ معًا."],
+        "A little care, a little joy.": ["de": "Etwas Pflege, etwas Freude.", "fr": "Un peu de soin, un peu de joie.", "es": "Un poco de cuidado, un poco de alegría.", "it": "Un po’ di cura, un po’ di gioia.", "pt": "Um pouco de cuidado, um pouco de alegria.", "ru": "Немного заботы, немного радости.", "ja": "少しのケア、少しの喜び。", "ko": "작은 돌봄, 작은 기쁨.", "zh": "一点关爱，一点快乐。", "ar": "قليل من العناية، قليل من الفرح."],
+        "Start care": ["de": "Pflege starten", "fr": "Commencer les soins", "es": "Iniciar cuidados", "it": "Inizia la cura", "pt": "Iniciar cuidados", "ru": "Начать уход", "ja": "ケアを始める", "ko": "관리 시작", "zh": "开始养护", "ar": "ابدأ العناية"],
+        "Photo": ["de": "Foto", "fr": "Photo", "es": "Foto", "it": "Foto", "pt": "Foto", "ru": "Фото", "ja": "写真", "ko": "사진", "zh": "照片", "ar": "صورة"],
+        "Scan": ["de": "Scannen", "fr": "Scanner", "es": "Escanear", "it": "Scansiona", "pt": "Digitalizar", "ru": "Сканировать", "ja": "スキャン", "ko": "스캔", "zh": "扫描", "ar": "مسح"],
+        "Guide": ["de": "Ratgeber", "fr": "Guide", "es": "Guía", "it": "Guida", "pt": "Guia", "ru": "Руководство", "ja": "ガイド", "ko": "가이드", "zh": "指南", "ar": "دليل"],
+        "Paused": ["de": "Pausiert", "fr": "En pause", "es": "En pausa", "it": "In pausa", "pt": "Em pausa", "ru": "Приостановлено", "ja": "一時停止中", "ko": "일시 중지됨", "zh": "已暂停", "ar": "متوقف مؤقتًا"],
+        "No results": ["de": "Keine Ergebnisse", "fr": "Aucun résultat", "es": "Sin resultados", "it": "Nessun risultato", "pt": "Sem resultados", "ru": "Нет результатов", "ja": "結果なし", "ko": "검색 결과 없음", "zh": "无结果", "ar": "لا نتائج"],
+        "No records yet": ["de": "Noch keine Einträge", "fr": "Aucun enregistrement", "es": "Sin registros", "it": "Nessun registro", "pt": "Sem registros", "ru": "Нет записей", "ja": "記録なし", "ko": "기록 없음", "zh": "暂无记录", "ar": "لا سجلات بعد"],
+        "Plant statistics": ["de": "Pflanzenstatistik", "fr": "Statistiques de la plante", "es": "Estadísticas de planta", "it": "Statistiche della pianta", "pt": "Estatísticas da planta", "ru": "Статистика растения", "ja": "植物の統計", "ko": "식물 통계", "zh": "植物统计", "ar": "إحصاءات النبات"],
+        "Health status": ["de": "Gesundheitszustand", "fr": "État de santé", "es": "Estado de salud", "it": "Stato di salute", "pt": "Estado de saúde", "ru": "Состояние здоровья", "ja": "健康状態", "ko": "건강 상태", "zh": "健康状态", "ar": "الحالة الصحية"],
+        "Resume on": ["de": "Fortsetzen am", "fr": "Reprendre le", "es": "Reanudar el", "it": "Riprendi il", "pt": "Retomar em", "ru": "Возобновить", "ja": "再開日", "ko": "재개일", "zh": "恢复日期", "ar": "تاريخ الاستئناف"],
+        "Last exported backup": ["de": "Letzte exportierte Sicherung", "fr": "Dernière sauvegarde exportée", "es": "Última copia exportada", "it": "Ultimo backup esportato", "pt": "Último backup exportado", "ru": "Последняя экспортированная копия", "ja": "最終バックアップ出力", "ko": "마지막 백업 내보내기", "zh": "上次导出备份", "ar": "آخر نسخة احتياطية مصدّرة"],
+        "Care reference (RHS)": ["de": "Pflegequelle (RHS)", "fr": "Référence (RHS)", "es": "Referencia (RHS)", "it": "Fonte (RHS)", "pt": "Referência (RHS)", "ru": "Источник (RHS)", "ja": "ケア資料 (RHS)", "ko": "관리 자료 (RHS)", "zh": "养护参考 (RHS)", "ar": "مرجع العناية (RHS)"],
+        "Erase garden": ["de": "Garten löschen", "fr": "Effacer le jardin", "es": "Borrar jardín", "it": "Elimina giardino", "pt": "Apagar jardim", "ru": "Удалить сад", "ja": "庭を削除", "ko": "정원 삭제", "zh": "删除花园", "ar": "مسح الحديقة"],
         "Your garden at a glance": ["de": "Dein Garten im Überblick", "fr": "Votre jardin en un coup d’œil", "es": "Tu jardín de un vistazo", "it": "Il tuo giardino in breve", "pt": "Seu jardim em resumo", "ru": "Ваш сад в цифрах", "ja": "庭の概要", "ko": "정원 한눈에 보기", "zh": "花园概览", "ar": "حديقتك في لمحة"],
         "Quick actions": ["de": "Schnellaktionen", "fr": "Actions rapides", "es": "Acciones rápidas", "it": "Azioni rapide", "pt": "Ações rápidas", "ru": "Быстрые действия", "ja": "クイック操作", "ko": "빠른 작업", "zh": "快捷操作", "ar": "إجراءات سريعة"],
         "Search": ["de": "Suche", "fr": "Recherche", "es": "Buscar", "it": "Cerca", "pt": "Pesquisar", "ru": "Поиск", "ja": "検索", "ko": "검색", "zh": "搜索", "ar": "بحث"],
@@ -454,6 +485,13 @@ struct GardenBackup: Codable {
     var plants: [Plant]
     var photos: [String: Data]
     static let maxBytes = 100 * 1024 * 1024
+    func removingDemoRecords() -> GardenBackup {
+        var result = self
+        result.plants = plants.filter { !$0.isDemo }
+        let referenced = Self.photoNames(result.plants)
+        result.photos = photos.filter { referenced.contains($0.key) }
+        return result
+    }
     static func validPhotoName(_ name: String) -> Bool {
         name.hasSuffix(".jpg") && UUID(uuidString: String(name.dropLast(4))) != nil
     }
@@ -556,58 +594,6 @@ enum LightObservation: String, CaseIterable, Identifiable {
         }
     }
 }
-#if PLANTCARE_DEMO_TOOLS
-enum DemoGarden {
-    static func make(now: Date = Date(), calendar: Calendar = .current) -> [Plant] {
-        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)) ?? now }
-        let examples: [(String,String,String,Int,Int)] = [
-            ("Monstera","monstera",L("Living room","Salon"),7,-2),
-            ("Pothos","pothos",L("Office","Çalışma odası"),7,0),
-            ("Zamia","zz",L("Bedroom","Yatak odası"),14,3),
-            ("Orchid","orchid",L("Living room","Salon"),7,1),
-            ("Snake plant","snake",L("Bedroom","Yatak odası"),14,7),
-            ("Boston fern","boston",L("Bathroom","Banyo"),4,0),
-            ("Aloe","aloe",L("Balcony","Balkon"),14,5),
-            ("Peace lily","peace",L("Office","Çalışma odası"),4,-1)
-        ]
-        var plants: [Plant] = []
-        for (index, example) in examples.enumerated() {
-            let species = Species.all.first { $0.id == example.1 }
-            var plant = Plant(name: "TEST · " + (species?.name ?? example.0))
-            plant.demo = true
-            plant.species = species?.scientific ?? ""
-            plant.room = example.2
-            plant.pot = L("Pot with drainage", "Drenajlı saksı")
-            plant.notes = L("Synthetic demo record. Not actual plant care advice.", "Yapay test kaydı. Gerçek bitki bakım önerisi değildir.")
-            plant.interval = example.3
-            plant.createdAt = day(-180)
-            for offset in stride(from: -175 + index, through: -example.3, by: example.3) {
-                plant.water(on: day(offset), calendar: calendar, milliliters: Double(100 + index * 25))
-            }
-            for step in 0..<6 {
-                plant.recordCare(.measurement, on: day(-150 + step * 30), note: String(18.0 + Double(index * 3 + step * 2)), calendar: calendar)
-            }
-            for offset in [-90,-60,-30] {
-                plant.recordCare(.fertilizing, on: day(offset), calendar: calendar)
-            }
-            plant.nextCheck = day(example.4)
-            plant.carePlans = [
-                CarePlan(kind: .fertilizing, interval: 30, next: day(index - 2)),
-                CarePlan(kind: .cleaning, interval: 14, next: day(index + 2)),
-                CarePlan(kind: .repotting, interval: 365, next: day(40 + index))
-            ]
-            plant.lightObservation = index % 3 == 0 ? "brightIndirect" : "moderate"
-            plants.append(plant)
-        }
-        var wish = Plant(name: "TEST · " + L("Wishlist Calathea","İstek listesi Dua çiçeği"))
-        wish.species = "Goeppertia spp."; wish.wished = true; wish.demo = true; plants.append(wish)
-        var archived = Plant(name: "TEST · " + L("Archived cactus","Arşivlenen kaktüs"))
-        archived.demo = true; archived.archivedAt = day(-10); archived.createdAt = day(-180)
-        archived.archiveReason = L("Synthetic memorial record","Yapay anı kaydı"); plants.append(archived)
-        return plants
-    }
-}
-#endif
 
 
 struct GardenStatistics {
@@ -669,7 +655,7 @@ enum QuickCare {
     static let watered = "plantcare.watered"
     static let tomorrow = "plantcare.tomorrow"
     static func eligible(_ plant: Plant, expected: Date, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-        plant.isActive && !plant.isDemo && plant.nextCheck == expected && plant.isDue(on: now, calendar: calendar)
+        plant.sendsReminders && plant.nextCheck == expected && plant.isDue(on: now, calendar: calendar)
     }
 }
 
@@ -1017,5 +1003,82 @@ extension Species {
         default: return nil
         }
         return L("Outdoor summer nights: keep above ", "Yazın dış mekânda gece sıcaklığı şu değerin üzerinde olsun: ") + CareUnits.temperature(minimum)
+    }
+}
+
+
+enum GardenExport {
+    static func field(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safe = ["=", "+", "-", "@", "\t", "\r", "\n"].contains(where: { trimmed.hasPrefix($0) || value.hasPrefix($0) }) ? "'" + value : value
+        return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+    static func csv(_ plants: [Plant]) -> String {
+        let iso = ISO8601DateFormatter()
+        var rows = [["plant_id","plant","species","room","state","care_date","care_type","water_ml","height_cm","note"].map(field).joined(separator: ",")]
+        for p in plants where !p.isDemo {
+            let base = [p.id.uuidString,p.name,p.species,p.room,p.isActive ? "active" : p.wished == true ? "wishlist" : "archived"]
+            if p.events.isEmpty { rows.append((base + ["","","","",""]).map(field).joined(separator: ",")) }
+            for e in p.events.sorted(by: { $0.date > $1.date }) {
+                rows.append((base + [iso.string(from: e.date),e.customTitle ?? e.kind.rawValue,e.kind == .watering ? e.note : "",e.kind == .measurement ? e.note : "",e.userNote ?? ""]).map(field).joined(separator: ","))
+            }
+        }
+        return "\u{FEFF}" + rows.joined(separator: "\r\n")
+    }
+}
+enum GardenHistoryFilter {
+    static func events(_ events: [CareEvent], kind: CareKind?, period: Int, now: Date = Date(), calendar: Calendar = .current) -> [CareEvent] {
+        let start = period > 0 ? calendar.date(byAdding: .day, value: -(period - 1), to: calendar.startOfDay(for: now)) ?? now : Date.distantPast
+        return events.filter { $0.date >= start && $0.date <= now && (kind == nil || $0.kind == kind) }.sorted { $0.date > $1.date }
+    }
+}
+extension Species {
+    var careProfile: String {
+        if ["epiphyllum","christmas","extra76","extra77","extra78"].contains(id) { return "forestCactus" }
+        if ["orchid","extra40","extra41","extra42"].contains(id) { return "epiphyticOrchid" }
+        if id == "extra39" { return "terrestrialOrchid" }
+        if ["extra26","extra28","extra29","birdsnest"].contains(id) { return "epiphyticFern" }
+        if ["boston","maidenhair","extra25","extra27"].contains(id) { return "fern" }
+        if ["calathea","maranta","extra52","extra53","extra54","extra55","fittonia"].contains(id) { return "humidity" }
+        if ["extra43","extra44","extra45","extra46"].contains(id) { return "bromeliad" }
+        if scientific.hasPrefix("Tillandsia") { return "airPlant" }
+        if ["extra65","extra66"].contains(id) { return "livingStone" }
+        if category == .cactus || category == .succulent { return "dry" }
+        if category == .outdoor { return "outdoor" }
+        return "foliage"
+    }
+    var sourceURL: String {
+        switch careProfile {
+        case "forestCactus","dry","livingStone": "https://www.rhs.org.uk/plants/types/cacti-succulents/houseplants/growing-guide"
+        case "epiphyticFern": "https://www.rhs.org.uk/plants/epiphytic-ferns/how-to-grow-epiphytic-ferns"
+        case "airPlant": "https://www.rhs.org.uk/plants/types/houseplants/air-plants"
+        case "outdoor": "https://www.rhs.org.uk/plants/search-form"
+        default: "https://www.rhs.org.uk/plants/types/houseplants/growing-guide"
+        }
+    }
+    var refinedSoil: String {
+        switch careProfile {
+        case "forestCactus": L("Open, draining organic mix; avoid prolonged complete dryness.", "Havadar, geçirgen organik harç; uzun süre tamamen kuru bırakma.")
+        case "epiphyticOrchid": L("Airy orchid bark mix; do not pack roots in ordinary soil.", "Havadar orkide kabuğu harcı; kökleri normal toprakta sıkıştırma.")
+        case "terrestrialOrchid": L("Airy organic mix with drainage.", "Havadar, organik ve geçirgen karışım.")
+        case "epiphyticFern": L("Open organic growing medium with excellent drainage.", "Havadar, organik ve iyi drene olan yetiştirme ortamı.")
+        case "fern","humidity": L("Moisture-retentive but airy mix; avoid standing water.", "Nem tutan ama havadar harç; su birikmesinden kaçın.")
+        case "airPlant": L("No potting soil. Allow airflow and dry after watering.", "Saksı toprağı gerekmez. Hava akımı sağlayıp sulama sonrası kurut.")
+        case "livingStone": L("Gritty mineral-rich medium; seasonal watering needs differ.", "Geçirgen, mineral ağırlıklı harç; mevsimsel sulama ihtiyacı değişir.")
+        case "bromeliad": L("Airy, free-draining medium appropriate to the growth habit.", "Büyüme biçimine uygun, havadar ve geçirgen ortam.")
+        default: verifiedSoil ?? soil
+        }
+    }
+    var refinedLight: String { careProfile == "forestCactus" ? L("Filtered light; avoid strong midday sun.", "Filtreli ışık; güçlü öğle güneşinden kaçın.") : light }
+    var refinedHumidity: String {
+        switch careProfile {
+        case "forestCactus","fern","epiphyticFern","humidity","epiphyticOrchid","terrestrialOrchid": L("Maintain humidity with ventilation; avoid stagnant wet foliage.", "Havalandırmayla birlikte nemi koru; yaprakların sürekli ıslak kalmasını önle.")
+        case "dry","livingStone": L("Good airflow; avoid persistently humid, stagnant conditions.", "İyi hava akımı; sürekli nemli ve havasız ortamdan kaçın.")
+        default: humidity
+        }
+    }
+    var refinedTemperature: String {
+        if careProfile == "airPlant" { return L("Keep above ", "Şu sıcaklığın üzerinde tut: ") + CareUnits.temperature(12) }
+        return verifiedTemperature ?? temperature
     }
 }
