@@ -1070,7 +1070,8 @@ struct BackupView: View {
     @State private var exporting = false
     @State private var importing = false
     @State private var pending: GardenBackup?
-    @State private var replaceWarning = false
+    private enum RestoreConfirmation: String { case replace, update, demo }
+    @State private var confirmation: RestoreConfirmation?
     @State private var message = ""
     @State private var showingMessage = false
     @State private var exportType: UTType = .json
@@ -1079,8 +1080,6 @@ struct BackupView: View {
     @State private var sourceFilename = ""
     @State private var restoreStatus: String?
     @State private var restoreFailed = false
-    @State private var updateWarning = false
-    @State private var demoWarning = false
     @State private var originalBackup: GardenBackup?
     @AppStorage("lastExternalBackup") private var lastExternalBackup = 0.0
     var body: some View {
@@ -1111,7 +1110,7 @@ struct BackupView: View {
                 Section(L("Older test records", "Eski test kayıtları")) {
                     let count = original.plants.filter(\.isDemo).count
                     Text(L("\(count) test plants were excluded by default. You can import them as regular plants if you want.", "\(count) test bitkisi varsayılan olarak hariç tutuldu. İstersen normal bitkiler olarak aktarabilirsin.")).font(.subheadline)
-                    Button(L("Include old test plants", "Eski test bitkilerini dahil et")) { demoWarning = true }
+                    Button(L("Include old test plants", "Eski test bitkilerini dahil et")) { confirmation = .demo }
                 }
             }
             if let backup = pending {
@@ -1127,10 +1126,10 @@ struct BackupView: View {
                         Label(L("Add \(plan.newCount) new plants", "\(plan.newCount) yeni bitki ekle"), systemImage: "plus.circle.fill")
                     }.disabled(plan.newCount == 0)
                     if plan.matchingCount > 0 {
-                        Button(L("Restore matching plants too", "Eşleşen bitkileri de geri yükle")) { updateWarning = true }
+                        Button(L("Restore matching plants too", "Eşleşen bitkileri de geri yükle")) { confirmation = .update }
                         Text(L("Matching IDs already exist. The option above restores their saved versions and adds new plants, while keeping other plants.", "Eşleşen kayıtlar zaten var. Yukarıdaki seçenek bunların yedekteki sürümlerini geri yükler, yeni bitkileri ekler ve diğer bitkileri korur.")).font(.caption).foregroundStyle(.secondary)
                     }
-                    Button(L("Replace entire garden", "Tüm bahçeyi değiştir"), role: .destructive) { replaceWarning = true }.disabled(backup.plants.isEmpty)
+                    Button(L("Replace entire garden", "Tüm bahçeyi değiştir"), role: .destructive) { confirmation = .replace }.disabled(backup.plants.isEmpty)
                     Button(L("Cancel", "İptal")) { pending = nil; originalBackup = nil; restoreStatus = nil }
                 }
             }
@@ -1173,25 +1172,41 @@ struct BackupView: View {
                 }
             }.frame(width: 1, height: 1)
         }
-        .confirmationDialog(L("Restore matching plants from this backup?", "Eşleşen bitkiler bu yedekten geri yüklensin mi?"), isPresented: $updateWarning, titleVisibility: .visible) {
-            Button(L("Restore matching and new plants", "Eşleşen ve yeni bitkileri geri yükle")) { if let backup = pending { restore(backup, replace: false, updateExisting: true) } }
-            Button(L("Cancel", "İptal"), role: .cancel) {}
-        } message: { Text(L("Matching plants will be replaced with their backup versions. Other plants stay unchanged.", "Eşleşen bitkiler yedekteki sürümleriyle değiştirilir. Diğer bitkiler korunur.")) }
-        .confirmationDialog(L("Include older test plants as normal plants?", "Eski test bitkileri normal bitki olarak dahil edilsin mi?"), isPresented: $demoWarning, titleVisibility: .visible) {
-            Button(L("Include test plants", "Test bitkilerini dahil et")) {
-                if let original = originalBackup {
-                    originalBackup = nil
-                    var converted = original
-                    for i in converted.plants.indices { converted.plants[i].demo = nil }
-                    prepareRestore(converted)
+        .confirmationDialog(
+            confirmation == .demo ? L("Include older test plants as normal plants?", "Eski test bitkileri normal bitki olarak dahil edilsin mi?") :
+            confirmation == .update ? L("Restore matching plants from this backup?", "Eşleşen bitkiler bu yedekten geri yüklensin mi?") :
+            L("Replace all current plants and history?", "Mevcut tüm bitkiler ve geçmiş değiştirilsin mi?"),
+            isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
+            titleVisibility: .visible,
+            presenting: confirmation
+        ) { action in
+            switch action {
+            case .demo:
+                Button(L("Include test plants", "Test bitkilerini dahil et")) {
+                    if let original = originalBackup {
+                        originalBackup = nil
+                        var converted = original
+                        for i in converted.plants.indices { converted.plants[i].demo = nil }
+                        prepareRestore(converted)
+                    }
+                }
+            case .update:
+                Button(L("Restore matching and new plants", "Eşleşen ve yeni bitkileri geri yükle")) {
+                    if let backup = pending { restore(backup, replace: false, updateExisting: true) }
+                }
+            case .replace:
+                Button(L("Replace garden", "Bahçeyi değiştir"), role: .destructive) {
+                    if let backup = pending { restore(backup, replace: true) }
                 }
             }
             Button(L("Cancel", "İptal"), role: .cancel) {}
-        } message: { Text(L("These are synthetic records. They will count as normal plants and may receive reminders.", "Bunlar yapay kayıtlardır. Normal bitki sayılır ve bildirim alabilirler.")) }
-        .confirmationDialog(L("Replace all current plants and history?", "Mevcut tüm bitkiler ve geçmiş değiştirilsin mi?"), isPresented: $replaceWarning, titleVisibility: .visible) {
-            Button(L("Replace garden", "Bahçeyi değiştir"), role: .destructive) { if let backup = pending { restore(backup, replace: true) } }
-            Button(L("Cancel", "İptal"), role: .cancel) {}
-        } message: { Text(L("Export your current garden first if you want to keep it. This cannot be undone.", "Mevcut bahçeni saklamak istiyorsan önce yedek al. Bu işlem geri alınamaz.")) }
+        } message: { action in
+            switch action {
+            case .demo: Text(L("These are synthetic records. They will count as normal plants and may receive reminders.", "Bunlar yapay kayıtlardır. Normal bitki sayılır ve bildirim alabilirler."))
+            case .update: Text(L("Matching plants will be replaced with their backup versions. Other plants stay unchanged.", "Eşleşen bitkiler yedekteki sürümleriyle değiştirilir. Diğer bitkiler korunur."))
+            case .replace: Text(L("Export your current garden first if you want to keep it. This cannot be undone.", "Mevcut bahçeni saklamak istiyorsan önce yedek al. Bu işlem geri alınamaz."))
+            }
+        }
         .alert(L("Backup", "Yedekleme"), isPresented: $showingMessage) { Button(L("OK", "Tamam")) {} } message: { Text(message) }
     }
     private func readBackup(_ data: Data, filename: String) {
@@ -2363,12 +2378,11 @@ struct BackupPickerHost: UIViewControllerRepresentable {
             picker.allowsMultipleSelection = false
             picker.shouldShowFileExtensions = true
             picker.delegate = coordinator
-            picker.presentationController?.delegate = coordinator
             presenter.present(picker, animated: true)
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
-    final class Coordinator: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
         var parent: BackupPickerHost
         var presenting = false
         init(parent: BackupPickerHost) { self.parent = parent }
@@ -2397,7 +2411,6 @@ struct BackupPickerHost: UIViewControllerRepresentable {
             finish(result, filename: url.lastPathComponent)
         }
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil, filename: "") }
-        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(nil, filename: "") }
     }
 }
 
