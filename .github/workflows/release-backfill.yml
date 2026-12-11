@@ -13,22 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: '0.1.0'
-            run: 48798174184
-            sha: c7d9b31ce8dcd6d044a8d2f41c6e4bfcb0fe01c5
-            notes: 'Initial native SwiftUI app: plant collection, adaptive soil checks, grouped reminders, calendar, photo journal and offline storage.'
-          - version: '0.2.0'
-            run: 48800997156
-            sha: 0b8df8c1bb14859171db74579c66cb6e2a64057f
-            notes: 'Botanical redesign, app icon, onboarding, grid/list collection, expanded 18-plant library and additional care activities. This historical build predates the onboarding symbol fix.'
-          - version: '0.3.0'
-            run: 48805667626
-            sha: 5db5c722809020234f3c5ae05c61a609eae66dc5
-            notes: '68 plant entries, pet toxicity warnings, recurring care plans, growth charts, photo timeline, seasonal adjustment and onboarding symbol fix.'
-          - version: '0.4.0'
-            run: 48815024156
-            sha: 16d9acbb9ece5774653e6464a78f79760aa9dcc1
-            notes: 'Portable JSON backup and restore with photos, vacation mode, care checklist sharing and App Shortcuts.'
+          - version: '0.5.0'
+            run: 48817540921
+            sha: e7fa46b0be511df0b53dfe3db254dd10b5685051
+            notes: 'Plant archive, wishlist, qualitative light assessment, measured watering volume and temporary DEBUG demo garden.'
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
