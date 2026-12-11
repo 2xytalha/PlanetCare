@@ -1,0 +1,41 @@
+name: Refresh release descriptions
+on:
+  push:
+    branches: [docs/nurturia-readme-release-notes]
+    paths: ['.github/workflows/refresh-release-descriptions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update notes only (preserve assets and tags)
+        env:
+          GH_TOKEN: ${{ secrets.PLANTCARE_RELEASE_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh release list --limit 100 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          notes = json.loads(pathlib.Path("docs/release-notes.json").read_text())
+          releases = json.loads((temp / "releases.json").read_text())
+          actual = {r["tagName"] for r in releases if not r["isDraft"]}
+          missing = actual - notes.keys()
+          if missing:
+              raise SystemExit("Missing descriptions for: " + ", ".join(sorted(missing)))
+          for tag in sorted(actual):
+              path = temp / (tag + ".md")
+              path.write_text(notes[tag], encoding="utf-8")
+              subprocess.run(["gh", "release", "edit", tag, "--notes-file", str(path)], check=True)
+              body = subprocess.check_output(["gh", "release", "view", tag, "--json", "body", "--jq", ".body"], text=True)
+              if body.strip() != notes[tag].strip():
+                  raise SystemExit("Verification failed for " + tag)
+              print("Verified release notes: " + tag, flush=True)
+          print("Updated " + str(len(actual)) + " published releases", flush=True)
+          print("Notes for absent tags: " + ", ".join(sorted(notes.keys() - actual)), flush=True)
+          PY
