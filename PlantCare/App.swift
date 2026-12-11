@@ -85,7 +85,7 @@ struct TodayView: View {
                                 Text(L("Soil checks due", "Toprak kontrolü bekliyor")).font(.subheadline)
                             }
                             Spacer(minLength: 8)
-                            Image(systemName: store.due.isEmpty ? "leaf.circle" : "drop.leaf").font(.system(size: 52, weight: .ultraLight)).foregroundStyle(cream).accessibilityHidden(true)
+                            Image(systemName: store.due.isEmpty ? "leaf.circle" : "drop.fill").font(.system(size: 52, weight: .ultraLight)).foregroundStyle(cream).accessibilityHidden(true)
                         }
                         Divider().overlay(.white.opacity(0.15))
                         Text(store.due.isEmpty ? L("Enjoy a quiet moment with your plants.", "Bitkilerinle sakin bir anın tadını çıkar.") : L("Check the soil first. Water only when needed.", "Önce toprağı kontrol et. Yalnızca ihtiyaç varsa sula.")).font(.subheadline).foregroundStyle(cream)
@@ -457,7 +457,7 @@ struct OnboardingView: View {
     @AppStorage("remindersEnabled") private var reminders = false
     @State private var page = 0
     @State private var requesting = false
-    private let symbols = ["leaf.fill", "drop.leaf", "bell.badge"]
+    private let symbols = ["leaf.fill", "drop.fill", "bell.badge"]
     private var titles: [String] { [L("A little more green.", "Biraz daha yeşil."), L("Listen to your plants.", "Bitkilerini dinle."), L("Never forget a check.", "Kontrolleri unutma.")] }
     private var messages: [String] { [L("Create a personal garden. Keep every plant, photo and care memory in one peaceful space.", "Kendi bahçeni oluştur. Bitkilerin, fotoğrafların ve bakım anıların huzurlu bir alanda toplansın."), L("Check the soil before watering. If it is still moist, postpone the check. Your routine learns from your observations.", "Sulamadan önce toprağı kontrol et. Hâlâ nemliyse ertele. Bakım düzenin gözlemlerinden öğrensin."), L("Choose gentle, grouped reminders for upcoming soil checks. No account, no ads. Your garden stays on your device.", "Yaklaşan toprak kontrolleri için sade, toplu bildirimler seç. Hesap yok, reklam yok. Bahçen cihazında kalsın.")] }
     var body: some View {
@@ -475,7 +475,11 @@ struct OnboardingView: View {
                                 Circle().fill(leaf.opacity(0.10)).frame(width: 230, height: 230)
                                 Circle().strokeBorder(leaf.opacity(0.2), lineWidth: 1).frame(width: 208, height: 208)
                                 Circle().fill(LinearGradient(colors: [forest, Color(red: 0.25, green: 0.46, blue: 0.31)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 180, height: 180)
-                                Image(systemName: symbols[i]).font(.system(size: 76, weight: .light)).foregroundStyle(cream)
+                                if UIImage(systemName: symbols[i]) != nil {
+                                    Image(systemName: symbols[i]).font(.system(size: 76, weight: .light)).foregroundStyle(cream)
+                                } else {
+                                    Text(["🌱", "💧", "🔔"][i]).font(.system(size: 68))
+                                }
                             }.accessibilityHidden(true)
                             Text(titles[i]).font(.system(.largeTitle, design: .serif, weight: .semibold)).multilineTextAlignment(.center)
                             Text(messages[i]).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(4)
