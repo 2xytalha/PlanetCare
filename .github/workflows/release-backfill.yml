@@ -4,7 +4,7 @@ on:
     branches: [release-backfill-v0.1-v0.4]
     paths: ['.github/workflows/release-backfill.yml']
 permissions:
-  contents: write
+  contents: read
   actions: read
 jobs:
   publish:
@@ -55,9 +55,16 @@ jobs:
           unzip -tq "$RUNNER_TEMP/ipa/PlantCare-unsigned.ipa"
           mv "$RUNNER_TEMP/ipa/PlantCare-unsigned.ipa" "$RUNNER_TEMP/ipa/PlantCare-v$VERSION-unsigned.ipa"
       - name: Publish historical pre-release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release-backfill-v0.1-v0.4'
+        env:
+          GH_TOKEN: ${{ secrets.PLANTCARE_RELEASE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo '::error::Set the PLANTCARE_RELEASE_TOKEN repository secret, then rerun failed jobs.'
+            exit 1
+          fi
           tag="v$VERSION"
           if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
             echo "Release already exists; leaving it unchanged."
