@@ -145,6 +145,19 @@ import Foundation
         let bom = try GardenBackup.decodePortable(withBOM)
         precondition(bom.plants == mixed.plants)
         do { _ = try GardenBackup.decodePortable(Data("not a backup".utf8)); fatalError("invalid data accepted") } catch is DecodingError {}
-        print("PASS: care, backup migration and portable JSON, reminders, CSV, filters, catalog coverage, language spot checks, 1000-plant logic")
+        let oldPlant = Plant(name: "Unrelated")
+        var savedPlant = metered
+        savedPlant.name = "Saved name"
+        let recovery = GardenBackup(plants: [savedPlant], photos: [:])
+        let emptyPlan = GardenRestorePlan(backup: recovery, existing: [])
+        precondition(emptyPlan.newCount == 1 && emptyPlan.incoming == [savedPlant] && emptyPlan.retained.isEmpty)
+        let mergePlan = GardenRestorePlan(backup: recovery, existing: [metered, oldPlant])
+        precondition(mergePlan.matchingCount == 1 && mergePlan.incoming.isEmpty && mergePlan.retained.count == 2)
+        let updatePlan = GardenRestorePlan(backup: recovery, existing: [metered, oldPlant], updateExisting: true)
+        precondition(updatePlan.incoming == [savedPlant] && updatePlan.retained == [oldPlant])
+        let replacePlan = GardenRestorePlan(backup: recovery, existing: [metered, oldPlant], replace: true)
+        precondition(replacePlan.incoming == [savedPlant] && replacePlan.retained.isEmpty)
+        precondition(GardenRestorePlan(backup: mixed, existing: []).incoming == [p])
+        print("PASS: restore plans, empty garden, same-ID recovery, non-destructive merge, replace, portable backup and existing core tests")
     }
 }
