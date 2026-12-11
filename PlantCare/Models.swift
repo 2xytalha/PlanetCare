@@ -485,6 +485,13 @@ struct GardenBackup: Codable {
     var plants: [Plant]
     var photos: [String: Data]
     static let maxBytes = 100 * 1024 * 1024
+    static func decodePortable(_ bytes: Data) throws -> GardenBackup {
+        guard bytes.count <= maxBytes else { throw BackupError.tooLarge }
+        let json = bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? Data(bytes.dropFirst(3)) : bytes
+        let backup = try JSONDecoder().decode(GardenBackup.self, from: json)
+        try backup.validate()
+        return backup
+    }
     func removingDemoRecords() -> GardenBackup {
         var result = self
         result.plants = plants.filter { !$0.isDemo }
