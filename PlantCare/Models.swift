@@ -1089,3 +1089,23 @@ extension Species {
         return verifiedTemperature ?? temperature
     }
 }
+
+
+// One shared plan drives both the visible preview and the actual storage transaction.
+struct GardenRestorePlan {
+    let incoming: [Plant]
+    let retained: [Plant]
+    let newCount: Int
+    let matchingCount: Int
+    init(backup: GardenBackup, existing: [Plant], replace: Bool = false, updateExisting: Bool = false) {
+        let real = backup.removingDemoRecords().plants
+        let oldIDs = Set(existing.map(\.id))
+        let incomingIDs = Set(real.map(\.id))
+        newCount = real.filter { !oldIDs.contains($0.id) }.count
+        matchingCount = real.count - newCount
+        incoming = replace || updateExisting ? real : real.filter { !oldIDs.contains($0.id) }
+        if replace { retained = [] }
+        else if updateExisting { retained = existing.filter { !incomingIDs.contains($0.id) } }
+        else { retained = existing }
+    }
+}
