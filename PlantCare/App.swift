@@ -796,7 +796,7 @@ struct SettingsView: View {
                 }
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "1.0.1")
+                    LabeledContent(L("Version", "Sürüm"), value: "1.0.2")
                     NavigationLink {
                         DeveloperView()
                     } label: {
@@ -1075,9 +1075,13 @@ struct BackupView: View {
     @State private var showingMessage = false
     @State private var exportType: UTType = .json
     @State private var exportName = "Nurturia"
-    @State private var selectedURL: URL?
     @State private var reading = false
     @State private var sourceFilename = ""
+    @State private var restoreStatus: String?
+    @State private var restoreFailed = false
+    @State private var updateWarning = false
+    @State private var demoWarning = false
+    @State private var originalBackup: GardenBackup?
     @AppStorage("lastExternalBackup") private var lastExternalBackup = 0.0
     var body: some View {
         Form {
@@ -1088,6 +1092,47 @@ struct BackupView: View {
                     Text(L("Save plants, care plans, history and photos together in a portable JSON file. Use Files or iCloud Drive to keep it somewhere safe.", "Bitkilerini, bakım planlarını, geçmişini ve fotoğraflarını tek bir JSON dosyasında sakla. Dosyalar veya iCloud Drive üzerinden güvenli bir yere kaydet.")).font(.subheadline).foregroundStyle(.secondary)
                     LabeledContent(L("Plants on this device", "Bu cihazdaki bitkiler"), value: "\(store.plants.count)")
                 }.padding(.vertical, 8)
+            }
+            Section(L("Restore", "Geri yükle")) {
+                Button {
+                    pending = nil; originalBackup = nil; restoreStatus = nil
+                    sourceFilename = ""; restoreFailed = false; importing = true
+                } label: { Label(L("Open backup file", "Yedek dosyası aç"), systemImage: "folder") }.disabled(reading || importing)
+                if reading { ProgressView(L("Reading backup…", "Yedek okunuyor…")) }
+                if let restoreStatus {
+                    Label(restoreStatus, systemImage: restoreFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(restoreFailed ? Color.orange : leaf)
+                        .font(.subheadline)
+                        .accessibilityLabel(restoreStatus)
+                }
+                Text(L("An empty garden is restored automatically. For an existing garden, review the backup and choose how to import.", "Boş bahçe otomatik geri yüklenir. Bahçende kayıt varsa yedeği incele ve nasıl aktaracağını seç.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let original = originalBackup, original.plants.contains(where: \.isDemo) {
+                Section(L("Older test records", "Eski test kayıtları")) {
+                    let count = original.plants.filter(\.isDemo).count
+                    Text(L("\(count) test plants were excluded by default. You can import them as regular plants if you want.", "\(count) test bitkisi varsayılan olarak hariç tutuldu. İstersen normal bitkiler olarak aktarabilirsin.")).font(.subheadline)
+                    Button(L("Include old test plants", "Eski test bitkilerini dahil et")) { demoWarning = true }
+                }
+            }
+            if let backup = pending {
+                Section(L("Backup preview", "Yedek önizlemesi")) {
+                    if !sourceFilename.isEmpty { LabeledContent(L("File", "Dosya"), value: sourceFilename) }
+                    LabeledContent(L("Created", "Oluşturulma"), value: backup.exportedAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent(L("Plants", "Bitkiler"), value: "\(backup.plants.count)")
+                    LabeledContent(L("Photos", "Fotoğraflar"), value: "\(backup.photos.count)")
+                    let plan = GardenRestorePlan(backup: backup, existing: store.plants)
+                    LabeledContent(L("New plants", "Yeni bitkiler"), value: "\(plan.newCount)")
+                    LabeledContent(L("Matching plants", "Eşleşen bitkiler"), value: "\(plan.matchingCount)")
+                    Button { restore(backup, replace: false) } label: {
+                        Label(L("Add \(plan.newCount) new plants", "\(plan.newCount) yeni bitki ekle"), systemImage: "plus.circle.fill")
+                    }.disabled(plan.newCount == 0)
+                    if plan.matchingCount > 0 {
+                        Button(L("Restore matching plants too", "Eşleşen bitkileri de geri yükle")) { updateWarning = true }
+                        Text(L("Matching IDs already exist. The option above restores their saved versions and adds new plants, while keeping other plants.", "Eşleşen kayıtlar zaten var. Yukarıdaki seçenek bunların yedekteki sürümlerini geri yükler, yeni bitkileri ekler ve diğer bitkileri korur.")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button(L("Replace entire garden", "Tüm bahçeyi değiştir"), role: .destructive) { replaceWarning = true }.disabled(backup.plants.isEmpty)
+                    Button(L("Cancel", "İptal")) { pending = nil; originalBackup = nil; restoreStatus = nil }
+                }
             }
             Section(L("Export", "Dışa aktar")) {
                 Button {
@@ -1100,26 +1145,7 @@ struct BackupView: View {
                 Text(L("CSV is for spreadsheets, not restoration. Water and height use mL and cm.", "CSV tablo içindir, geri yükleme için değildir. Su ve boy mL ve cm birimlerindedir.")).font(.caption).foregroundStyle(.secondary)
             }
             Section(L("Automatic local backup", "Otomatik yerel yedek")) {
-                LocalBackupControls { backup in pending = backup.removingDemoRecords(); sourceFilename = L("Local backup", "Yerel yedek") }
-            }
-            Section(L("Restore", "Geri yükle")) {
-                Button { selectedURL = nil; importing = true } label: { Label(L("Open backup file", "Yedek dosyası aç"), systemImage: "folder") }.disabled(reading)
-                if reading { ProgressView(L("Reading backup…", "Yedek okunuyor…")) }
-                Text(L("Choose your JSON backup from Files or iCloud Drive. Files are checked by content, not just their extension.", "Dosyalar veya iCloud Drive üzerinden JSON yedeğini seç. Dosyalar yalnızca uzantısına değil, içeriğine göre kontrol edilir.")).font(.caption).foregroundStyle(.secondary)
-                Text(L("Preview a backup before merging new plants or replacing your garden.", "Yeni bitkileri birleştirmeden veya bahçeni değiştirmeden önce yedeği incele.")).font(.caption).foregroundStyle(.secondary)
-            }
-            if let backup = pending {
-                Section(L("Backup preview", "Yedek önizlemesi")) {
-                    if !sourceFilename.isEmpty { LabeledContent(L("File", "Dosya"), value: sourceFilename) }
-                    LabeledContent(L("Created", "Oluşturulma"), value: backup.exportedAt.formatted(date: .abbreviated, time: .shortened))
-                    LabeledContent(L("Plants", "Bitkiler"), value: "\(backup.plants.count)")
-                    LabeledContent(L("Photos", "Fotoğraflar"), value: "\(backup.photos.count)")
-                    LabeledContent(L("New plants", "Yeni bitkiler"), value: "\(backup.newPlants(excluding: store.plants).count)")
-                    Button(L("Merge new plants", "Yeni bitkileri birleştir")) { restore(backup, replace: false) }
-                    Text(L("Existing plant IDs and their current records stay unchanged.", "Mevcut bitkiler ve güncel kayıtları değişmeden kalır.")).font(.caption).foregroundStyle(.secondary)
-                    Button(L("Replace entire garden", "Tüm bahçeyi değiştir"), role: .destructive) { replaceWarning = true }
-                    Button(L("Cancel", "İptal")) { pending = nil }
-                }
+                LocalBackupControls { backup in receiveBackup(backup, filename: L("Local backup", "Yerel yedek")) }
             }
         }
         .navigationTitle(L("Backup", "Yedekleme"))
@@ -1133,54 +1159,102 @@ struct BackupView: View {
             case .failure(let error): showError(error)
             }
         }
-        .sheet(isPresented: $importing, onDismiss: {
-            guard let url = selectedURL else { return }
-            selectedURL = nil
-            readBackup(url)
-        }) {
-            BackupDocumentPicker { url in
-                selectedURL = url
+        .background {
+            BackupPickerHost(requested: $importing) { result, filename in
                 importing = false
-            }.ignoresSafeArea()
+                if let result {
+                    switch result {
+                    case .success(let data): readBackup(data, filename: filename)
+                    case .failure(let error): showRestoreError(error)
+                    }
+                } else {
+                    restoreFailed = false
+                    restoreStatus = L("No file selected.", "Dosya seçilmedi.")
+                }
+            }.frame(width: 1, height: 1)
         }
+        .confirmationDialog(L("Restore matching plants from this backup?", "Eşleşen bitkiler bu yedekten geri yüklensin mi?"), isPresented: $updateWarning, titleVisibility: .visible) {
+            Button(L("Restore matching and new plants", "Eşleşen ve yeni bitkileri geri yükle")) { if let backup = pending { restore(backup, replace: false, updateExisting: true) } }
+            Button(L("Cancel", "İptal"), role: .cancel) {}
+        } message: { Text(L("Matching plants will be replaced with their backup versions. Other plants stay unchanged.", "Eşleşen bitkiler yedekteki sürümleriyle değiştirilir. Diğer bitkiler korunur.")) }
+        .confirmationDialog(L("Include older test plants as normal plants?", "Eski test bitkileri normal bitki olarak dahil edilsin mi?"), isPresented: $demoWarning, titleVisibility: .visible) {
+            Button(L("Include test plants", "Test bitkilerini dahil et")) {
+                if let original = originalBackup {
+                    originalBackup = nil
+                    var converted = original
+                    for i in converted.plants.indices { converted.plants[i].demo = nil }
+                    prepareRestore(converted)
+                }
+            }
+            Button(L("Cancel", "İptal"), role: .cancel) {}
+        } message: { Text(L("These are synthetic records. They will count as normal plants and may receive reminders.", "Bunlar yapay kayıtlardır. Normal bitki sayılır ve bildirim alabilirler.")) }
         .confirmationDialog(L("Replace all current plants and history?", "Mevcut tüm bitkiler ve geçmiş değiştirilsin mi?"), isPresented: $replaceWarning, titleVisibility: .visible) {
             Button(L("Replace garden", "Bahçeyi değiştir"), role: .destructive) { if let backup = pending { restore(backup, replace: true) } }
             Button(L("Cancel", "İptal"), role: .cancel) {}
         } message: { Text(L("Export your current garden first if you want to keep it. This cannot be undone.", "Mevcut bahçeni saklamak istiyorsan önce yedek al. Bu işlem geri alınamaz.")) }
         .alert(L("Backup", "Yedekleme"), isPresented: $showingMessage) { Button(L("OK", "Tamam")) {} } message: { Text(message) }
     }
-    private func readBackup(_ url: URL) {
+    private func readBackup(_ data: Data, filename: String) {
         reading = true
         pending = nil
-        sourceFilename = url.lastPathComponent
+        originalBackup = nil
+        sourceFilename = filename
+        restoreStatus = nil
+        restoreFailed = false
         Task {
             defer { reading = false }
             do {
                 let backup = try await Task.detached(priority: .userInitiated) {
-                    let accessed = url.startAccessingSecurityScopedResource()
-                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    let handle = try FileHandle(forReadingFrom: url)
-                    defer { try? handle.close() }
-                    var bytes = Data()
-                    while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
-                        guard bytes.count + chunk.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
-                        bytes.append(chunk)
-                    }
-                    return try GardenBackup.decodePortable(bytes).removingDemoRecords()
+                    try GardenBackup.decodePortable(data)
                 }.value
-                pending = backup
-                message = L("Backup ready. Review the preview and choose merge or replace.", "Yedek hazır. Önizlemeyi inceleyip birleştirme veya değiştirme seçeneğini seç.")
-                showingMessage = true
-            } catch { showError(error) }
+                receiveBackup(backup, filename: filename)
+            } catch { showRestoreError(error) }
         }
     }
-    private func restore(_ backup: GardenBackup, replace: Bool) {
+    private func receiveBackup(_ backup: GardenBackup, filename: String) {
+        sourceFilename = filename
+        originalBackup = backup.plants.contains(where: \.isDemo) ? backup : nil
+        prepareRestore(backup.removingDemoRecords())
+    }
+    private func prepareRestore(_ backup: GardenBackup) {
+        pending = backup
+        restoreFailed = false
+        if backup.plants.isEmpty {
+            restoreStatus = originalBackup == nil
+                ? L("This backup contains no plants.", "Bu yedekte bitki yok.")
+                : L("This backup contains only old test plants. Use the option below if you want to restore them.", "Bu yedekte yalnızca eski test bitkileri var. Geri yüklemek için aşağıdaki seçeneği kullan.")
+            return
+        }
+        if store.plants.isEmpty && originalBackup == nil {
+            restore(backup, replace: false)
+        } else {
+            restoreStatus = L("Backup ready: \(backup.plants.count) plants, \(backup.photos.count) photos. Choose a restore option below.", "Yedek hazır: \(backup.plants.count) bitki, \(backup.photos.count) fotoğraf. Aşağıdan geri yükleme seçeneğini seç.")
+        }
+    }
+    private func restore(_ backup: GardenBackup, replace: Bool, updateExisting: Bool = false) {
         do {
-            let count = try store.importBackup(backup, replace: replace)
+            let count = try store.importBackup(backup, replace: replace, updateExisting: updateExisting)
+            if count == 0 && !replace {
+                restoreStatus = L("No new plants. Use restore matching plants to recover saved records.", "Yeni bitki yok. Kayıtları kurtarmak için eşleşen bitkileri geri yükle.")
+                restoreFailed = false
+                return
+            }
             pending = nil
-            message = L("Restored \(count) plants.", "\(count) bitki geri yüklendi.")
-            showingMessage = true
-        } catch { showError(error) }
+            originalBackup = nil
+            restoreFailed = false
+            restoreStatus = L("Restored \(count) plants. Your garden now has \(store.plants.count) plants.", "\(count) bitki geri yüklendi. Bahçende artık \(store.plants.count) bitki var.")
+        } catch { showRestoreError(error) }
+    }
+    private func showRestoreError(_ error: Error) {
+        restoreFailed = true
+        switch error {
+        case BackupError.tooLarge: restoreStatus = L("The backup exceeds 100 MB.", "Yedek 100 MB sınırını aşıyor.")
+        case BackupError.unsupported: restoreStatus = L("Unsupported backup version.", "Desteklenmeyen yedek sürümü.")
+        case BackupError.invalidData: restoreStatus = L("Invalid backup records or photos. Existing plants were kept.", "Yedek kayıtları veya fotoğrafları geçersiz. Mevcut bitkiler korundu.")
+        case BackupError.missingPhoto: restoreStatus = L("A referenced photo is missing.", "Yedekte kayıtlı bir fotoğraf eksik.")
+        case is DecodingError: restoreStatus = L("This is not a valid Nurturia or PlantCare JSON backup.", "Bu dosya geçerli bir Nurturia veya PlantCare JSON yedeği değil.")
+        default: restoreStatus = L("Could not read or restore the file.", "Dosya okunamadı veya geri yüklenemedi.") + " " + error.localizedDescription
+        }
     }
     private func showError(_ error: Error) {
         switch error {
@@ -2264,25 +2338,68 @@ struct GardenReportShare: View {
 
 // The UIKit picker accepts generic data as well as JSON, including provider files
 // with a generic MIME type. The selected file is copied rather than edited in place.
-struct BackupDocumentPicker: UIViewControllerRepresentable {
-    let onPick: (URL?) -> Void
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .data, .plainText], asCopy: true)
-        picker.allowsMultipleSelection = false
-        picker.delegate = context.coordinator
-        picker.shouldShowFileExtensions = true
-        return picker
+struct BackupPickerHost: UIViewControllerRepresentable {
+    @Binding var requested: Bool
+    let onResult: (Result<Data, Error>?, String) -> Void
+    func makeUIViewController(context: Context) -> UIViewController {
+        let vc = UIViewController()
+        vc.view.backgroundColor = .clear
+        vc.view.isUserInteractionEnabled = false
+        return vc
     }
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL?) -> Void
-        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { onPick(urls.first) }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { onPick(nil) }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        context.coordinator.parent = self
+        guard requested, !context.coordinator.presenting else { return }
+        let coordinator = context.coordinator
+        coordinator.presenting = true
+        DispatchQueue.main.async {
+            guard coordinator.parent.requested else { coordinator.presenting = false; return }
+            guard var presenter = controller.view.window?.rootViewController else {
+                coordinator.finish(.failure(CocoaError(.fileReadUnknown)), filename: "")
+                return
+            }
+            while let presented = presenter.presentedViewController { presenter = presented }
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json, .data, .plainText], asCopy: true)
+            picker.allowsMultipleSelection = false
+            picker.shouldShowFileExtensions = true
+            picker.delegate = coordinator
+            picker.presentationController?.delegate = coordinator
+            presenter.present(picker, animated: true)
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+    final class Coordinator: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+        var parent: BackupPickerHost
+        var presenting = false
+        init(parent: BackupPickerHost) { self.parent = parent }
+        func finish(_ result: Result<Data, Error>?, filename: String) {
+            guard presenting else { return }
+            presenting = false
+            parent.requested = false
+            parent.onResult(result, filename)
+        }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else { finish(nil, filename: ""); return }
+            // Read the provider copy while the delegate has access; don't retain the URL
+            // and don't wait for a separate SwiftUI sheet dismissal callback.
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let result = Result<Data, Error> {
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                var data = Data()
+                while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                    guard data.count + chunk.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+                    data.append(chunk)
+                }
+                return data
+            }
+            finish(result, filename: url.lastPathComponent)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil, filename: "") }
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(nil, filename: "") }
     }
 }
-
 
 struct NativeGardenTabs: ViewModifier {
     func body(content: Content) -> some View {
