@@ -22,7 +22,7 @@ import Foundation
         p.events.append(CareEvent(date: day(31), kind: .repotting))
         p.events.append(CareEvent(date: day(32), kind: .cleaning))
         p.events.append(CareEvent(date: day(33), kind: .rotating))
-        precondition(Set(Species.all.map(\.id)).count == Species.all.count && Species.all.count == 68)
+        precondition(Set(Species.all.map(\.id)).count == Species.all.count && Species.all.count == 172)
         let old = try JSONDecoder().decode(Plant.self, from: JSONEncoder().encode(p))
         precondition(old.carePlans == nil && old.seasonalMode == nil)
         p.carePlans = [CarePlan(kind: .fertilizing, interval: 30, next: day(35))]
@@ -110,7 +110,7 @@ import Foundation
         correction.customTasks = [task]
         correction.completeCustom(task.id, on: day(14), note: "Checked", calendar: calendar)
         precondition(correction.events.last?.customTitle == "Inspect")
-        precondition(correction.customTasks?.first?.next == day(19))
+        precondition(correction.customTasks?.first?.next == calendar.startOfDay(for: day(19)))
         let streak = CareStreak(plants: [metered], now: day(14), calendar: calendar)
         precondition(streak.current == 1 && streak.total == 3)
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
