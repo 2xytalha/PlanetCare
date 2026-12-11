@@ -87,6 +87,15 @@ import Foundation
         precondition(stats.days.count == 30 && stats.days.reduce(0) { $0 + $1.total } == 3)
         let week = GardenStatistics(plants: [metered], days: 7, now: day(14), calendar: calendar)
         precondition(week.waterings == 1 && week.measuredCount == 1)
+        precondition(PlantLabel.parse(PlantLabel.payload(metered.id)) == metered.id)
+        precondition(PlantLabel.parse("https://example.com") == nil)
+        precondition(PlantLabel.parse(PlantLabel.payload(metered.id) + "/extra") == nil)
+        precondition(QuickCare.eligible(metered, expected: metered.nextCheck, now: day(30), calendar: calendar))
+        precondition(!QuickCare.eligible(metered, expected: day(1), now: day(30), calendar: calendar))
+        precondition(!QuickCare.eligible(metered, expected: metered.nextCheck, now: day(0), calendar: calendar))
+        var testQuick = metered; testQuick.demo = true
+        precondition(!QuickCare.eligible(testQuick, expected: testQuick.nextCheck, now: day(30), calendar: calendar))
+        precondition(PlantSymptom.allCases.count == 7)
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
     }
 }

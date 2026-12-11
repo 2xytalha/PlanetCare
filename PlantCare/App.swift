@@ -4,9 +4,14 @@ import PhotosUI
 import Charts
 import UniformTypeIdentifiers
 import AppIntents
+import CoreImage.CIFilterBuiltins
+import VisionKit
+import Vision
+import AVFoundation
 
 @main struct PlantCareApp: App {
-    @StateObject private var store = PlantStore()
+    @UIApplicationDelegateAdaptor(PlantAppDelegate.self) private var appDelegate
+    @StateObject private var store = PlantStore.shared
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("appearance") private var appearance = "system"
     var body: some Scene {
@@ -202,6 +207,7 @@ struct TodayView: View {
 }
 struct CollectionView: View {
     @EnvironmentObject var store: PlantStore
+    @State private var scanLabel = false
     @State private var add = false
     @State private var query = ""
     @State private var room: String? = nil
@@ -236,10 +242,12 @@ struct CollectionView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { if !grid && room == nil && query.isEmpty { EditButton() } }
                     ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button { scanLabel = true } label: { Image(systemName: "qrcode.viewfinder").font(.title3) }.accessibilityLabel(L("Scan plant label", "Bitki etiketi tara"))
                         Button { grid.toggle() } label: { Image(systemName: grid ? "list.bullet" : "square.grid.2x2") }.accessibilityLabel(grid ? L("List view", "Liste görünümü") : L("Grid view", "Kart görünümü"))
                         Button { add = true } label: { Image(systemName: "plus.circle.fill").font(.title2) }.accessibilityLabel(L("Add plant", "Bitki ekle"))
                     }
                 }.sheet(isPresented: $add) { PlantEditor(plant: nil) }
+                .sheet(isPresented: $scanLabel) { NavigationStack { PlantLabelScanner() } }
         }
     }
     private var roomPicker: some View {
@@ -419,6 +427,10 @@ struct PlantDetail: View {
                             CareEventRow(event: event)
                         }
                     }
+                    Section(L("Plant tools", "Bitki araçları")) {
+                        NavigationLink { PlantHealthView() } label: { Label(L("Health checklist", "Sağlık kontrolü"), systemImage: "cross.case") }
+                        NavigationLink { PlantLabelView(plant: p) } label: { Label(L("QR plant label", "QR bitki etiketi"), systemImage: "qrcode") }
+                    }
                     Section(L("Light assessment", "Işık değerlendirmesi")) {
                         NavigationLink { LightAssessmentView(plantID: id) } label: {
                             Label(L("Observe your plant's location", "Bitkinin konumunu değerlendir"), systemImage: "sun.max")
@@ -577,6 +589,8 @@ struct SettingsView: View {
                 Section(L("Explore", "Keşfet")) {
                     NavigationLink { LibraryView() } label: { Label(L("Plant library", "Bitki kütüphanesi"), systemImage: "books.vertical") }
                     NavigationLink { GardenStatsView() } label: { Label(L("Garden statistics", "Bahçe istatistikleri"), systemImage: "chart.bar.xaxis") }
+                    NavigationLink { PlantHealthView() } label: { Label(L("Health checklist", "Sağlık kontrolü"), systemImage: "cross.case") }
+                    NavigationLink { PlantLabelScanner() } label: { Label(L("Scan plant label", "Bitki etiketi tara"), systemImage: "qrcode.viewfinder") }
                 }
                 Section(L("Garden tools", "Bahçe araçları")) {
                     NavigationLink { BackupView() } label: { Label(L("Backup & restore", "Yedekleme ve geri yükleme"), systemImage: "externaldrive") }
@@ -609,7 +623,7 @@ struct SettingsView: View {
                 #endif
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "0.6.0")
+                    LabeledContent(L("Version", "Sürüm"), value: "0.6.1")
                     NavigationLink {
                         DeveloperView()
                     } label: {
@@ -1234,5 +1248,180 @@ struct GardenStatsView: View {
             Text(value).font(.system(.title2, design: .rounded, weight: .semibold)).minimumScaleFactor(0.65).lineLimit(1)
             Text(name).font(.caption).foregroundStyle(.secondary)
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+
+struct PlantHealthView: View {
+    @State private var selected: PlantSymptom?
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "cross.case").font(.system(size: 40)).foregroundStyle(leaf)
+                    Text(L("Observe before treating", "Müdahale etmeden önce gözlemle")).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(L("Choose a symptom to explore possible causes. This offline guide cannot identify a disease or confirm the cause.", "Olası nedenleri incelemek için belirti seç. Bu çevrimdışı rehber hastalık teşhisi koymaz veya nedeni doğrulamaz.")).font(.subheadline).foregroundStyle(.secondary)
+                }.padding(.vertical, 8)
+            }
+            Section(L("Symptoms", "Belirtiler")) {
+                ForEach(PlantSymptom.allCases) { symptom in
+                    Button { selected = symptom } label: {
+                        HStack {
+                            Label(symptom.title, systemImage: symptom.symbol).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: selected == symptom ? "checkmark.circle.fill" : "circle").foregroundStyle(leaf)
+                        }
+                    }.buttonStyle(.plain)
+                }
+            }
+            if let selected {
+                Section(L("Possible causes", "Olası nedenler")) { Text(selected.causes) }
+                Section(L("What to check", "Kontrol edilecekler")) {
+                    ForEach(selected.checks, id: \.self) { check in Label(check, systemImage: "checkmark.circle").font(.subheadline) }
+                    Text(L("If symptoms spread or the plant deteriorates rapidly, seek advice from a plant specialist.", "Belirtiler yayılırsa veya bitki hızla kötüleşirse bir bitki uzmanına danış.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Section(L("References", "Kaynaklar")) {
+                Link("University of Maryland Extension", destination: URL(string: "https://www.extension.umd.edu/resource/diagnose-indoor-plant-problems")!)
+                Link("University of Minnesota Extension", destination: URL(string: "https://extension.umn.edu/garden-and-home/yard-and-garden/yard-and-garden-insects/insects-on-indoor-plants")!)
+            }
+        }.navigationTitle(L("Health checklist", "Sağlık kontrolü"))
+    }
+}
+
+struct PlantLabelView: View {
+    let plant: Plant
+    @State private var file: URL?
+    @State private var failed = false
+    private func qr() -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(PlantLabel.payload(plant.id).utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage,
+              let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        let code = UIImage(cgImage: cg)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 640, height: 740), format: format).image { context in
+            UIColor.white.setFill(); context.fill(CGRect(x: 0, y: 0, width: 640, height: 740))
+            context.cgContext.interpolationQuality = .none
+            let size = floor(560 / output.extent.width) * output.extent.width
+            code.draw(in: CGRect(x: (640 - size)/2, y: (600 - size)/2, width: size, height: size))
+            let paragraph = NSMutableParagraphStyle(); paragraph.alignment = .center; paragraph.lineBreakMode = .byTruncatingTail
+            (plant.name as NSString).draw(in: CGRect(x: 24, y: 615, width: 592, height: 52), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 28), .foregroundColor: UIColor.black, .paragraphStyle: paragraph])
+            ("PlantCare" as NSString).draw(in: CGRect(x: 24, y: 680, width: 592, height: 32), withAttributes: [.font: UIFont.systemFont(ofSize: 20), .foregroundColor: UIColor.darkGray, .paragraphStyle: paragraph])
+        }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                if let image = qr() {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 300).clipShape(RoundedRectangle(cornerRadius: 16)).accessibilityLabel(L("QR label for ", "QR etiketi: ") + plant.name)
+                }
+                Text(L("Print or share this label, then scan it from PlantCare to open the plant.", "Bu etiketi yazdır veya paylaş; ardından PlantCare içinden tarayarak bitkiyi aç.")).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Text(L("The code contains only a local plant identifier, not your notes or photos. It works with the same plant record on this device or a restored backup.", "Kod yalnızca yerel bitki kimliğini içerir; not veya fotoğraf içermez. Aynı bitki kaydı bu cihazda veya geri yüklenen yedekte bulunmalıdır.")).font(.caption).foregroundStyle(.secondary)
+                if let file {
+                    ShareLink(item: file) { Label(L("Share / print label", "Etiketi paylaş / yazdır"), systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                }
+                if failed { Text(L("Could not create label file.", "Etiket dosyası oluşturulamadı.")).foregroundStyle(.secondary) }
+            }.padding(24)
+        }.navigationTitle(L("QR label", "QR etiketi"))
+            .onAppear {
+                guard file == nil, let bytes = qr()?.pngData() else { return }
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("PlantCare-\(plant.id.uuidString).png")
+                do { try bytes.write(to: url, options: .atomic); file = url } catch { failed = true }
+            }
+    }
+}
+
+struct PlantLabelScanner: View {
+    @EnvironmentObject var store: PlantStore
+    @Environment(\.dismiss) var dismiss
+    @State private var camera = false
+    @State private var photo: PhotosPickerItem?
+    @State private var matched: Plant?
+    @State private var message: String?
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "qrcode.viewfinder").font(.system(size: 42)).foregroundStyle(leaf)
+                    Text(L("Find a plant by its label", "Bitkini etiketiyle bul")).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(L("Scan a PlantCare QR code. Other QR codes are never opened as links.", "PlantCare QR kodunu tara. Başka QR kodları bağlantı olarak açılmaz.")).font(.subheadline).foregroundStyle(.secondary)
+                }.padding(.vertical, 8)
+            }
+            Section {
+                Button {
+                    if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+                        camera = true
+                    } else {
+                        message = L("Camera scanning is unavailable. Allow camera access in Settings or choose a photo.", "Kamera taraması kullanılamıyor. Ayarlardan kamera izni ver veya fotoğraf seç.")
+                    }
+                } label: { Label(L("Scan with camera", "Kamerayla tara"), systemImage: "camera") }
+                PhotosPicker(selection: $photo, matching: .images) { Label(L("Scan from photo", "Fotoğraftan tara"), systemImage: "photo") }
+            }
+            if let matched {
+                Section(L("Found plant", "Bulunan bitki")) {
+                    NavigationLink { PlantDetail(id: matched.id) } label: { PlantRow(plant: matched) }
+                }
+            }
+            if let message { Section { Text(message).foregroundStyle(.secondary) } }
+        }.navigationTitle(L("Scan label", "Etiket tara"))
+            .sheet(isPresented: $camera) {
+                NavigationStack {
+                    LivePlantScanner { value in camera = false; handle(value) }
+                        .navigationTitle(L("Scan QR", "QR tara")).navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "İptal")) { camera = false } } }
+                }
+            }
+            .task(id: photo) {
+                guard let photo else { return }
+                defer { self.photo = nil }
+                guard let data = try? await photo.loadTransferable(type: Data.self), !Task.isCancelled else { return }
+                let request = VNDetectBarcodesRequest()
+                request.symbologies = [.qr]
+                do {
+                    try VNImageRequestHandler(data: data).perform([request])
+                    let values = request.results?.compactMap(\.payloadStringValue) ?? []
+                    if let value = values.first(where: { PlantLabel.parse($0) != nil }) { handle(value) }
+                    else { message = L("No PlantCare label found in this photo.", "Bu fotoğrafta PlantCare etiketi bulunamadı."); matched = nil }
+                } catch { message = L("Could not read this photo.", "Fotoğraf okunamadı.") }
+            }
+    }
+    private func handle(_ value: String) {
+        matched = nil
+        guard let id = PlantLabel.parse(value), let plant = store.plant(id) else {
+            message = L("This label does not match a plant in your garden.", "Bu etiket bahçendeki bir bitkiyle eşleşmiyor.")
+            return
+        }
+        matched = plant; message = nil
+    }
+}
+
+struct LivePlantScanner: UIViewControllerRepresentable {
+    let onCode: (String) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(onCode: onCode) }
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let controller = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced, recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true)
+        controller.delegate = context.coordinator
+        return controller
+    }
+    func updateUIViewController(_ controller: DataScannerViewController, context: Context) {
+        if !controller.isScanning && !context.coordinator.finished {
+            do { try controller.startScanning() } catch { /* Photos are available as an alternative. */ }
+        }
+    }
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) { controller.stopScanning() }
+    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let onCode: (String) -> Void
+        var finished = false
+        init(onCode: @escaping (String) -> Void) { self.onCode = onCode }
+        func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !finished else { return }
+            for item in addedItems {
+                if case .barcode(let code) = item, let value = code.payloadStringValue {
+                    finished = true; scanner.stopScanning(); onCode(value); return
+                }
+            }
+        }
     }
 }

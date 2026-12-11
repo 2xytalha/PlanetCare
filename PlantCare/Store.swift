@@ -3,6 +3,7 @@ import UIKit
 import UserNotifications
 
 @MainActor final class PlantStore: ObservableObject {
+    static let shared = PlantStore()
     @Published private(set) var plants: [Plant] = []
     @Published var errorMessage: String?
     @Published private(set) var vacationUntil: Date? = UserDefaults.standard.object(forKey: "vacationUntil") as? Date
@@ -196,6 +197,11 @@ import UserNotifications
         }
         return incoming.count
     }
+    func applyQuickCare(action: String, plantID: UUID, expected: Date) {
+        guard !vacationActive, let plant = plant(plantID), QuickCare.eligible(plant, expected: expected) else { return }
+        if action == QuickCare.watered { water(plantID) }
+        else if action == QuickCare.tomorrow { postpone(plantID, days: 1, moist: false) }
+    }
     private var notificationTask: Task<Void, Never>?
     func refreshNotifications() {
         notificationTask?.cancel()
@@ -206,8 +212,14 @@ import UserNotifications
 }
 
 @MainActor enum Reminders {
+    static func registerActions() {
+        let water = UNNotificationAction(identifier: QuickCare.watered, title: L("Already watered", "Suladım"), options: [.authenticationRequired])
+        let tomorrow = UNNotificationAction(identifier: QuickCare.tomorrow, title: L("Check tomorrow", "Yarın kontrol et"), options: [.authenticationRequired])
+        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: QuickCare.category, actions: [water, tomorrow], intentIdentifiers: [])])
+    }
     static func enable() async -> Bool { (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
     static func refresh(plants: [Plant], vacationUntil: Date?) async {
+        registerActions()
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard !Task.isCancelled else { return }
@@ -222,9 +234,12 @@ import UserNotifications
         let todayReminder = cal.date(bySettingHour: hour, minute: 0, second: 0, of: today) ?? today
         let firstDay = todayReminder > now ? today : (cal.date(byAdding: .day, value: 1, to: today) ?? today)
         var waterCounts: [Date: Int] = [:]
+        var waterPlants: [Date: [Plant]] = [:]
         var careCounts: [Date: Int] = [:]
         for p in plants {
-            waterCounts[Vacation.notificationDay(p.nextCheck, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
+            let waterDay = Vacation.notificationDay(p.nextCheck, earliest: firstDay, until: vacationUntil, calendar: cal)
+            waterCounts[waterDay, default: 0] += 1
+            waterPlants[waterDay, default: []].append(p)
             for plan in p.carePlans ?? [] {
                 careCounts[Vacation.notificationDay(plan.next, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
             }
@@ -239,9 +254,37 @@ import UserNotifications
             if water > 0 { messages.append(L("\(water) soil checks", "\(water) toprak kontrolü")) }
             if care > 0 { messages.append(L("\(care) other care checks", "\(care) diğer bakım kontrolü")) }
             content.body = messages.joined(separator: " · ") + ". " + L("Act only if needed.", "Yalnızca ihtiyaç varsa bakım yap.")
+            if water == 1 && care == 0, let plant = waterPlants[day]?.first {
+                content.body = L("Check \(plant.name)'s soil. Record watering only if you already watered it.", "\(plant.name) bitkisinin toprağını kontrol et. Yalnızca gerçekten suladıysan kaydet.")
+                content.categoryIdentifier = QuickCare.category
+                content.userInfo = ["plantID": plant.id.uuidString, "expected": plant.nextCheck.timeIntervalSince1970]
+            }
             content.sound = .default
             let request = UNNotificationRequest(identifier: "plantcare.\(Int(day.timeIntervalSince1970))", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
             do { try await center.add(request) } catch { /* iOS may deny or limit delivery. */ }
         }
+    }
+}
+
+
+final class PlantNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let action = response.actionIdentifier
+        guard action == QuickCare.watered || action == QuickCare.tomorrow,
+              let raw = response.notification.request.content.userInfo["plantID"] as? String,
+              let id = UUID(uuidString: raw),
+              let expected = response.notification.request.content.userInfo["expected"] as? Double else { return }
+        await MainActor.run {
+            PlantStore.shared.applyQuickCare(action: action, plantID: id, expected: Date(timeIntervalSince1970: expected))
+        }
+    }
+}
+
+@MainActor final class PlantAppDelegate: NSObject, UIApplicationDelegate {
+    private let notificationDelegate = PlantNotificationDelegate()
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = notificationDelegate
+        Reminders.registerActions()
+        return true
     }
 }

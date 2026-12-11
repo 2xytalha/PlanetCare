@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+- Local UUID-based QR plant labels, PNG share/print, camera scanner and photo barcode scanner. Other URL schemes are not opened.
+- Offline seven-symptom health checklist with possible causes and inspection steps, not diagnosis. Sources: https://www.extension.umd.edu/resource/diagnose-indoor-plant-problems and https://extension.umn.edu/garden-and-home/yard-and-garden/yard-and-garden-insects/insects-on-indoor-plants
+- Authenticated watering/tomorrow quick actions only for single-plant soil notifications without other care tasks; stale schedules, demo records, archived plants and vacation mode are checked before changes.
+- Camera permission added. Physical device checks of scanning and notifications pending. Full localization and 150+ species expansion remain planned.
+
 ## 0.6.0
 - Compact expandable journals: latest three events, inline show more/show less in plant, calendar and other-care history.
 - Compact Shortcuts row and developer profile links.

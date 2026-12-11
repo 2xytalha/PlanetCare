@@ -427,3 +427,74 @@ struct GardenStatistics {
         }
     }
 }
+
+
+enum PlantLabel {
+    static func payload(_ id: UUID) -> String { "plantcare://plant/" + id.uuidString }
+    static func parse(_ value: String) -> UUID? {
+        let prefix = "plantcare://plant/"
+        guard value.hasPrefix(prefix) else { return nil }
+        let raw = String(value.dropFirst(prefix.count))
+        guard raw.count == 36 else { return nil }
+        return UUID(uuidString: raw)
+    }
+}
+
+enum QuickCare {
+    static let category = "plantcare.single"
+    static let watered = "plantcare.watered"
+    static let tomorrow = "plantcare.tomorrow"
+    static func eligible(_ plant: Plant, expected: Date, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        plant.isActive && !plant.isDemo && plant.nextCheck == expected && plant.isDue(on: now, calendar: calendar)
+    }
+}
+
+enum PlantSymptom: String, CaseIterable, Identifiable {
+    case yellow, wilt, brownTips, spots, pests, weakGrowth, leafDrop
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .yellow: L("Yellow leaves", "Sararan yapraklar")
+        case .wilt: L("Wilting", "Solma")
+        case .brownTips: L("Brown leaf tips", "Kahverengi yaprak uçları")
+        case .spots: L("Leaf spots", "Yaprak lekeleri")
+        case .pests: L("Visible pests or webbing", "Görünen zararlılar veya ağlar")
+        case .weakGrowth: L("Weak or stretched growth", "Zayıf veya uzayan büyüme")
+        case .leafDrop: L("Leaf drop", "Yaprak dökülmesi")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .yellow: "leaf.fill"
+        case .wilt: "arrow.down"
+        case .brownTips: "leaf"
+        case .spots: "circle.dotted"
+        case .pests: "ladybug"
+        case .weakGrowth: "arrow.up.right"
+        case .leafDrop: "wind"
+        }
+    }
+    var causes: String {
+        switch self {
+        case .yellow: L("Excess moisture, inadequate light, nutrient stress or normal aging.", "Fazla nem, yetersiz ışık, besin stresi veya doğal yaşlanma.")
+        case .wilt: L("Dry soil, excessive moisture or damaged roots.", "Kuru toprak, aşırı nem veya hasarlı kökler.")
+        case .brownTips: L("Dry conditions, accumulated salts or restricted roots.", "Kuru koşullar, birikmiş tuzlar veya sıkışmış kökler.")
+        case .spots: L("Sun injury, physical damage, pests or leaf disease.", "Güneş yanığı, fiziksel hasar, zararlılar veya yaprak hastalığı.")
+        case .pests: L("Mites, aphids, scale or other insects may be present.", "Akarlar, yaprak bitleri, kabuklu bitler veya başka böcekler olabilir.")
+        case .weakGrowth: L("Insufficient light, unsuitable temperature or root stress.", "Yetersiz ışık, uygun olmayan sıcaklık veya kök stresi.")
+        case .leafDrop: L("Environmental change, moisture stress or pests.", "Ortam değişikliği, nem stresi veya zararlılar.")
+        }
+    }
+    var checks: [String] {
+        switch self {
+        case .yellow, .wilt:
+            [L("Check moisture below the surface before watering.", "Sulamadan önce yüzeyin altındaki nemi kontrol et."), L("Check drainage and look for soft or dark roots if the problem persists.", "Drenajı kontrol et; sorun sürerse yumuşak veya koyu renkli köklere bak.")]
+        case .brownTips:
+            [L("Review humidity, watering consistency and fertilizer use.", "Nem, sulama düzeni ve gübre kullanımını gözden geçir."), L("Check whether roots have outgrown the pot.", "Köklerin saksıya sığıp sığmadığını kontrol et.")]
+        case .spots, .pests:
+            [L("Inspect leaf undersides and stems closely; separate affected plants when pests or spreading spots are suspected.", "Yaprak altlarını ve gövdeleri incele; zararlı veya yayılan leke şüphesinde bitkiyi ayır."), L("Avoid applying pesticides or fertilizers until the cause is clearer.", "Neden netleşmeden ilaç veya gübre uygulama.")]
+        case .weakGrowth, .leafDrop:
+            [L("Compare the location with the species' light preference.", "Konumu türün ışık tercihiyle karşılaştır."), L("Review recent moves, temperature changes and watering habits.", "Son yer değişikliklerini, sıcaklığı ve sulama alışkanlıklarını gözden geçir.")]
+        }
+    }
+}
