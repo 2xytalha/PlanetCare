@@ -14,6 +14,22 @@ jobs:
       version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 26 and verify iOS SDK
+        run: |
+          set -euo pipefail
+          XCODE=$(python3 - <<'PY'
+          import glob, re
+          paths = [p for p in glob.glob("/Applications/Xcode_26*.app") if re.search(r"Xcode_26(?:\.\d+)*\.app$", p)]
+          if not paths:
+              raise SystemExit("Xcode 26 is required for native Liquid Glass")
+          print(max(paths, key=lambda p: tuple(map(int, re.search(r"Xcode_([\d.]+)\.app$", p).group(1).split(".")))))
+          PY
+          )
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iPhoneOS SDK: $SDK"
+          [[ "$SDK" == 26 || "$SDK" == 26.* ]]
       - name: Bundle public developer avatar
         run: |
           set -e
@@ -51,6 +67,7 @@ jobs:
           xcrun lipo "$APP/PlantCare" -verify_arch arm64
           xcrun vtool -show-build "$APP/PlantCare" | tee "$RUNNER_TEMP/platform.log"
           grep -Eq 'platform[[:space:]]+IOS([[:space:]]|$)' "$RUNNER_TEMP/platform.log"
+          grep -Eq 'sdk[[:space:]]+26([.]|[[:space:]]|$)' "$RUNNER_TEMP/platform.log"
           mkdir -p "$RUNNER_TEMP/IPA/Payload"
           cp -R "$APP" "$RUNNER_TEMP/IPA/Payload/"
           cd "$RUNNER_TEMP/IPA"
