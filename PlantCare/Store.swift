@@ -189,11 +189,11 @@ import ImageIO
         guard data.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
         return data
     }
-    func importBackup(_ backup: GardenBackup, replace: Bool) throws -> Int {
+    func importBackup(_ backup: GardenBackup, replace: Bool, updateExisting: Bool = false) throws -> Int {
         try backup.validate()
         guard !loadFailed else { throw BackupError.invalidData }
-        let real = backup.removingDemoRecords()
-        let incoming = replace ? real.plants : real.newPlants(excluding: plants)
+        let plan = GardenRestorePlan(backup: backup, existing: plants, replace: replace, updateExisting: updateExisting)
+        let incoming = plan.incoming
         if incoming.isEmpty && !replace { return 0 }
         var mapping: [String: String] = [:]
         var written: [URL] = []
@@ -209,12 +209,13 @@ import ImageIO
                 mapping[name] = newName
             }
             let remapped = incoming.map { GardenBackup.remap($0, names: mapping) }
-            guard commit((replace ? [] : plants) + remapped) else { throw BackupError.invalidData }
+            guard commit(plan.retained + remapped) else { throw BackupError.invalidData }
         } catch {
             for url in written { try? FileManager.default.removeItem(at: url) }
             throw error
         }
-        if replace {
+        if replace || updateExisting {
+            imageCache.removeAllObjects()
             for name in oldPhotos.subtracting(GardenBackup.photoNames(plants)) where GardenBackup.validPhotoName(name) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             }
