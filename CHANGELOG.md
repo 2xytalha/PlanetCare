@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- Portable JSON backup including photos, history, plant care plans; validated import preview, merge new IDs or confirmed replacement. Photos get fresh file names; failed imports clean up staged files. 100 MB maximum; unencrypted files.
+- Vacation reminder pause until return date without changing actual care dates. Share current scheduled care checklist using the iOS share sheet.
+- Read-only Garden Status App Intent and App Shortcut (device/Siri verification pending).
+- Files/iCloud Drive manual backup, not automatic CloudKit synchronization. Live widgets deferred because App Groups and extension signing require matching provisioning profiles.
+
 ## 0.3.0
 - 68 searchable plant entries; light/humidity guidance and conservative pet toxicity warnings. Unverified taxa explicitly marked unknown. Default intervals are editable estimates.
 - Recurring care inspection plans, grouped notifications, Today and Calendar integration.

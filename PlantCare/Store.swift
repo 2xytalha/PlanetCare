@@ -5,6 +5,14 @@ import UserNotifications
 @MainActor final class PlantStore: ObservableObject {
     @Published private(set) var plants: [Plant] = []
     @Published var errorMessage: String?
+    @Published private(set) var vacationUntil: Date? = UserDefaults.standard.object(forKey: "vacationUntil") as? Date
+    var vacationActive: Bool { Vacation.active(until: vacationUntil) }
+    func setVacation(until: Date?) {
+        vacationUntil = until
+        if let until { UserDefaults.standard.set(until, forKey: "vacationUntil") }
+        else { UserDefaults.standard.removeObject(forKey: "vacationUntil") }
+        refreshNotifications()
+    }
     private let folder: URL
     private var file: URL { folder.appendingPathComponent("plants.json") }
     private var loadFailed = false
@@ -42,7 +50,8 @@ import UserNotifications
     func remove(_ id: UUID) {
         guard let old = plant(id), commit(plants.filter { $0.id != id }) else { return }
         let files = Set(([old.photo] + old.events.map(\.photo)).compactMap { $0 })
-        for name in files { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        let stillUsed = GardenBackup.photoNames(plants)
+        for name in files.subtracting(stillUsed) where GardenBackup.validPhotoName(name) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     }
     func water(_ id: UUID) { guard var p = plant(id) else { return }; p.water(); save(p) }
     func postpone(_ id: UUID, days: Int, moist: Bool) { guard var p = plant(id) else { return }; p.postpone(days: days, moist: moist); save(p) }
@@ -75,17 +84,69 @@ import UserNotifications
         guard var p = plant(id), let name = storePhoto(data) else { return }
         p.events.append(.init(date: Date(), kind: .photo, photo: name)); save(p)
     }
+    func makeBackup() throws -> Data {
+        guard !loadFailed else { throw BackupError.invalidData }
+        var images: [String: Data] = [:]
+        var total = 0
+        for name in GardenBackup.photoNames(plants) {
+            guard GardenBackup.validPhotoName(name) else { throw BackupError.invalidData }
+            let url = folder.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: url.path) else { throw BackupError.missingPhoto }
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size > 0, size <= 10 * 1024 * 1024, total + size <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+            let bytes = try Data(contentsOf: url)
+            total += bytes.count
+            images[name] = bytes
+        }
+        let backup = GardenBackup(plants: plants, photos: images)
+        try backup.validate()
+        let data = try JSONEncoder().encode(backup)
+        guard data.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+        return data
+    }
+    func importBackup(_ backup: GardenBackup, replace: Bool) throws -> Int {
+        try backup.validate()
+        guard !loadFailed else { throw BackupError.invalidData }
+        let incoming = replace ? backup.plants : backup.newPlants(excluding: plants)
+        if incoming.isEmpty && !replace { return 0 }
+        var mapping: [String: String] = [:]
+        var written: [URL] = []
+        let oldPhotos = GardenBackup.photoNames(plants)
+        do {
+            for name in GardenBackup.photoNames(incoming) {
+                guard let bytes = backup.photos[name], let image = UIImage(data: bytes), image.size.width > 0, image.size.height > 0,
+                      image.size.width <= 6000, image.size.height <= 6000 else { throw BackupError.invalidData }
+                let newName = UUID().uuidString + ".jpg"
+                let url = folder.appendingPathComponent(newName)
+                try bytes.write(to: url, options: .atomic)
+                written.append(url)
+                mapping[name] = newName
+            }
+            let remapped = incoming.map { GardenBackup.remap($0, names: mapping) }
+            guard commit((replace ? [] : plants) + remapped) else { throw BackupError.invalidData }
+        } catch {
+            for url in written { try? FileManager.default.removeItem(at: url) }
+            throw error
+        }
+        if replace {
+            for name in oldPhotos.subtracting(GardenBackup.photoNames(plants)) where GardenBackup.validPhotoName(name) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
+        return incoming.count
+    }
     private var notificationTask: Task<Void, Never>?
     func refreshNotifications() {
         notificationTask?.cancel()
         let snapshot = plants
-        notificationTask = Task { await Reminders.refresh(plants: snapshot) }
+        let until = vacationUntil
+        notificationTask = Task { await Reminders.refresh(plants: snapshot, vacationUntil: until) }
     }
 }
 
 @MainActor enum Reminders {
     static func enable() async -> Bool { (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
-    static func refresh(plants: [Plant]) async {
+    static func refresh(plants: [Plant], vacationUntil: Date?) async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard !Task.isCancelled else { return }
@@ -102,9 +163,9 @@ import UserNotifications
         var waterCounts: [Date: Int] = [:]
         var careCounts: [Date: Int] = [:]
         for p in plants {
-            waterCounts[max(cal.startOfDay(for: p.nextCheck), firstDay), default: 0] += 1
+            waterCounts[Vacation.notificationDay(p.nextCheck, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
             for plan in p.carePlans ?? [] {
-                careCounts[max(cal.startOfDay(for: plan.next), firstDay), default: 0] += 1
+                careCounts[Vacation.notificationDay(plan.next, earliest: firstDay, until: vacationUntil, calendar: cal), default: 0] += 1
             }
         }
         for day in Set(waterCounts.keys).union(careCounts.keys).sorted().prefix(60) {

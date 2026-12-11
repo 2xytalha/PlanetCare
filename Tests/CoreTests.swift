@@ -39,6 +39,27 @@ import Foundation
         p.recordCare(.measurement, on: day(43), note: "24.5", calendar: calendar)
         let decoded = try JSONDecoder().decode(Plant.self, from: JSONEncoder().encode(p))
         precondition(decoded == p)
+        let original = p
+        let photo = UUID().uuidString + ".jpg"
+        p.photo = photo
+        let backup = GardenBackup(plants: [p], photos: [photo: Data([1,2,3])])
+        try backup.validate()
+        let decodedBackup = try JSONDecoder().decode(GardenBackup.self, from: JSONEncoder().encode(backup))
+        try decodedBackup.validate()
+        precondition(decodedBackup.plants == [p] && decodedBackup.photos == backup.photos)
+        precondition(backup.newPlants(excluding: [original]).isEmpty && backup.newPlants(excluding: []).count == 1)
+        let newName = UUID().uuidString + ".jpg"
+        precondition(GardenBackup.remap(p, names: [photo: newName]).photo == newName)
+        var bad = backup
+        bad.photos = ["../plants.json": Data([1])]
+        do { try bad.validate(); fatalError("invalid backup accepted") } catch BackupError.invalidData {}
+        var duplicate = backup; duplicate.plants.append(p)
+        do { try duplicate.validate(); fatalError("duplicate plant accepted") } catch BackupError.invalidData {}
+        precondition(Vacation.active(until: day(50), now: day(45), calendar: calendar))
+        precondition(!Vacation.active(until: day(50), now: day(50), calendar: calendar))
+        precondition(Vacation.notificationDay(day(46), earliest: day(45), until: day(50), calendar: calendar) == calendar.startOfDay(for: day(50)))
+        precondition(Vacation.notificationDay(day(55), earliest: day(45), until: day(50), calendar: calendar) == calendar.startOfDay(for: day(55)))
+        precondition(Vacation.handoff(plants: [p], through: day(100), now: day(45), calendar: calendar).contains(p.name))
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
     }
 }

@@ -210,3 +210,87 @@ struct Species: Identifiable {
 func L(_ en: String, _ tr: String) -> String {
     (Locale.preferredLanguages.first ?? "en").hasPrefix("tr") ? tr : en
 }
+
+
+enum BackupError: Error { case unsupported, invalidData, tooLarge, missingPhoto }
+struct GardenBackup: Codable {
+    var version = 1
+    var exportedAt = Date()
+    var plants: [Plant]
+    var photos: [String: Data]
+    static let maxBytes = 100 * 1024 * 1024
+    static func validPhotoName(_ name: String) -> Bool {
+        name.hasSuffix(".jpg") && UUID(uuidString: String(name.dropLast(4))) != nil
+    }
+    static func photoNames(_ plants: [Plant]) -> Set<String> {
+        Set(plants.flatMap { p in ([p.photo] + p.events.map(\.photo)).compactMap { $0 } })
+    }
+    func validate() throws {
+        guard version == 1 else { throw BackupError.unsupported }
+        guard plants.count <= 10000, Set(plants.map(\.id)).count == plants.count else { throw BackupError.invalidData }
+        let names = Self.photoNames(plants)
+        guard names == Set(photos.keys), names.allSatisfy(Self.validPhotoName) else { throw BackupError.invalidData }
+        var total = 0
+        for bytes in photos.values {
+            guard !bytes.isEmpty, bytes.count <= 10 * 1024 * 1024 else { throw BackupError.invalidData }
+            total += bytes.count
+            guard total <= Self.maxBytes else { throw BackupError.tooLarge }
+        }
+        for plant in plants {
+            let plans = plant.carePlans ?? []
+            guard !plant.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  (1...90).contains(plant.interval),
+                  Set(plant.events.map(\.id)).count == plant.events.count,
+                  Set(plans.map(\.kind)).count == plans.count,
+                  plans.allSatisfy({ CarePlan.kinds.contains($0.kind) && (1...730).contains($0.interval) })
+            else { throw BackupError.invalidData }
+        }
+    }
+    func newPlants(excluding existing: [Plant]) -> [Plant] {
+        let ids = Set(existing.map(\.id))
+        return plants.filter { !ids.contains($0.id) }
+    }
+    static func remap(_ plant: Plant, names: [String: String]) -> Plant {
+        var result = plant
+        result.photo = plant.photo.flatMap { names[$0] }
+        for i in result.events.indices {
+            result.events[i].photo = result.events[i].photo.flatMap { names[$0] }
+        }
+        return result
+    }
+}
+
+enum Vacation {
+    // The selected return day is the first day notifications resume.
+    static func active(until: Date?, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let until else { return false }
+        return calendar.startOfDay(for: until) > calendar.startOfDay(for: now)
+    }
+    static func notificationDay(_ original: Date, earliest: Date, until: Date?, calendar: Calendar = .current) -> Date {
+        let day = max(calendar.startOfDay(for: original), calendar.startOfDay(for: earliest))
+        return until.map { max(day, calendar.startOfDay(for: $0)) } ?? day
+    }
+    static func handoff(plants: [Plant], through: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let end = calendar.startOfDay(for: through)
+        let today = calendar.startOfDay(for: now)
+        var lines = [L("Plant care checklist", "Bitki bakım listesi"), L("Through ", "Dönüş tarihi: ") + through.formatted(date: .abbreviated, time: .omitted), L("Inspect before acting; only water or perform care when needed. These are current scheduled checks, not forecasts of later care.", "Bakım öncesi kontrol et; yalnızca gerektiğinde sula veya bakım yap. Bunlar mevcut kontrol tarihleri, sonraki bakımların tahmini değildir."), ""]
+        for p in plants {
+            var items: [(Date, String)] = []
+            if calendar.startOfDay(for: p.nextCheck) <= end {
+                items.append((max(today, calendar.startOfDay(for: p.nextCheck)), L("Check soil", "Toprağı kontrol et")))
+            }
+            for plan in p.carePlans ?? [] where calendar.startOfDay(for: plan.next) <= end {
+                items.append((max(today, calendar.startOfDay(for: plan.next)), plan.title))
+            }
+            if !items.isEmpty {
+                lines.append(p.name + (p.room.isEmpty ? "" : " · " + p.room))
+                for item in items.sorted(by: { $0.0 < $1.0 }) {
+                    lines.append("• " + item.0.formatted(date: .abbreviated, time: .omitted) + " — " + item.1)
+                }
+                lines.append("")
+            }
+        }
+        if lines.count == 4 { lines.append(L("No currently scheduled checks in this period.", "Bu dönemde şu an planlanmış kontrol yok.")) }
+        return lines.joined(separator: "\n")
+    }
+}

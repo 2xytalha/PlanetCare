@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 import PhotosUI
 import Charts
+import UniformTypeIdentifiers
+import AppIntents
 
 @main struct PlantCareApp: App {
     @StateObject private var store = PlantStore()
@@ -99,6 +101,19 @@ struct TodayView: View {
                     .padding(24).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
                     .background { RoundedRectangle(cornerRadius: 28).fill(LinearGradient(colors: [forest, Color(red: 0.20, green: 0.39, blue: 0.27)], startPoint: .topLeading, endPoint: .bottomTrailing)) }
                     .accessibilityElement(children: .combine)
+                    if store.vacationActive, let until = store.vacationUntil {
+                        NavigationLink { VacationView() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "suitcase.rolling.fill").font(.title2).foregroundStyle(leaf)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(L("Vacation mode", "Tatil modu")).font(.headline)
+                                    Text(L("Reminders resume ", "Bildirimler şu tarihte başlar: ") + until.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            }.padding(15).background(.background, in: RoundedRectangle(cornerRadius: 18))
+                        }.buttonStyle(.plain)
+                    }
                     HStack(spacing: 12) {
                         metric(L("My plants", "Bitkilerim"), value: store.plants.count, symbol: "leaf")
                         metric(L("Watered today", "Bugün sulanan"), value: wateredToday, symbol: "checkmark.circle")
@@ -492,10 +507,18 @@ struct SettingsView: View {
                     }
                 }
                 Section(L("Explore", "Keşfet")) { NavigationLink { LibraryView() } label: { Label(L("Plant library", "Bitki kütüphanesi"), systemImage: "books.vertical") } }
-                Section(L("Privacy", "Gizlilik")) { Text(L("Your plants and photos stay on this device. No account or internet connection required.", "Bitkilerin ve fotoğrafların bu cihazda kalır. Hesap veya internet bağlantısı gerekmez.")) }
+                Section(L("Garden tools", "Bahçe araçları")) {
+                    NavigationLink { BackupView() } label: { Label(L("Backup & restore", "Yedekleme ve geri yükleme"), systemImage: "externaldrive") }
+                    NavigationLink { VacationView() } label: {
+                        Label(L("Vacation mode", "Tatil modu"), systemImage: "suitcase.rolling")
+                        if store.vacationActive { Spacer(); Text(L("On", "Açık")).font(.caption).foregroundStyle(leaf) }
+                    }
+                    ShortcutsLink()
+                }
+                Section(L("Privacy", "Gizlilik")) { Text(L("Your garden is stored locally unless you export a backup. No account or internet connection required.", "Yedek dışa aktarmadığın sürece bahçen cihazında saklanır. Hesap veya internet bağlantısı gerekmez.")) }
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
-                    LabeledContent(L("Version", "Sürüm"), value: "0.3.0")
+                    LabeledContent(L("Version", "Sürüm"), value: "0.4.0")
                 }
             }.navigationTitle(L("Settings", "Ayarlar"))
                 .alert(L("Notifications are disabled", "Bildirimler kapalı"), isPresented: $denied) { Button(L("OK", "Tamam")) {} } message: { Text(L("Allow notifications in iOS Settings.", "iOS Ayarları'ndan bildirimlere izin ver.")) }
@@ -711,5 +734,161 @@ struct GrowthGallery: View {
                 }
             }
         }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle(L("Photo timeline", "Fotoğraflı gelişim"))
+    }
+}
+
+
+struct GardenBackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+    init(data: Data = Data()) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents, bytes.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+        data = bytes
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+struct BackupView: View {
+    @EnvironmentObject var store: PlantStore
+    @State private var document = GardenBackupDocument()
+    @State private var exporting = false
+    @State private var importing = false
+    @State private var pending: GardenBackup?
+    @State private var replaceWarning = false
+    @State private var message = ""
+    @State private var showingMessage = false
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "externaldrive.fill.badge.checkmark").font(.system(size: 40)).foregroundStyle(leaf)
+                    Text(L("Your garden, yours to keep.", "Bahçen her zaman senin.")).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(L("Save plants, care plans, history and photos together in a portable JSON file. Use Files or iCloud Drive to keep it somewhere safe.", "Bitkilerini, bakım planlarını, geçmişini ve fotoğraflarını tek bir JSON dosyasında sakla. Dosyalar veya iCloud Drive üzerinden güvenli bir yere kaydet.")).font(.subheadline).foregroundStyle(.secondary)
+                    LabeledContent(L("Plants on this device", "Bu cihazdaki bitkiler"), value: "\(store.plants.count)")
+                }.padding(.vertical, 8)
+            }
+            Section(L("Export", "Dışa aktar")) {
+                Button {
+                    do { document = GardenBackupDocument(data: try store.makeBackup()); exporting = true }
+                    catch { showError(error) }
+                } label: { Label(L("Create backup", "Yedek oluştur"), systemImage: "square.and.arrow.up") }
+                Text(L("The file is not encrypted. It contains your plant photos and notes. Keep it private. Maximum file size: 100 MB.", "Dosya şifrelenmez. Bitki fotoğrafların ve notların içerir. Özel tut. En fazla 100 MB.")).font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L("Restore", "Geri yükle")) {
+                Button { importing = true } label: { Label(L("Open backup file", "Yedek dosyası aç"), systemImage: "square.and.arrow.down") }
+                Text(L("Preview a backup before merging new plants or replacing your garden.", "Yeni bitkileri birleştirmeden veya bahçeni değiştirmeden önce yedeği incele.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let backup = pending {
+                Section(L("Backup preview", "Yedek önizlemesi")) {
+                    LabeledContent(L("Created", "Oluşturulma"), value: backup.exportedAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent(L("Plants", "Bitkiler"), value: "\(backup.plants.count)")
+                    LabeledContent(L("Photos", "Fotoğraflar"), value: "\(backup.photos.count)")
+                    LabeledContent(L("New plants", "Yeni bitkiler"), value: "\(backup.newPlants(excluding: store.plants).count)")
+                    Button(L("Merge new plants", "Yeni bitkileri birleştir")) { restore(backup, replace: false) }
+                    Text(L("Existing plant IDs and their current records stay unchanged.", "Mevcut bitkiler ve güncel kayıtları değişmeden kalır.")).font(.caption).foregroundStyle(.secondary)
+                    Button(L("Replace entire garden", "Tüm bahçeyi değiştir"), role: .destructive) { replaceWarning = true }
+                    Button(L("Cancel", "İptal")) { pending = nil }
+                }
+            }
+        }
+        .navigationTitle(L("Backup", "Yedekleme"))
+        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "PlantCare-" + Date().formatted(.iso8601.year().month().day())) { result in
+            document = GardenBackupDocument()
+            switch result { case .success: message = L("Backup saved.", "Yedek kaydedildi."); showingMessage = true; case .failure(let error): showError(error) }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            do {
+                let url = try result.get()
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+                let bytes = try Data(contentsOf: url)
+                guard bytes.count <= GardenBackup.maxBytes else { throw BackupError.tooLarge }
+                let backup = try JSONDecoder().decode(GardenBackup.self, from: bytes)
+                try backup.validate()
+                pending = backup
+            } catch { showError(error) }
+        }
+        .confirmationDialog(L("Replace all current plants and history?", "Mevcut tüm bitkiler ve geçmiş değiştirilsin mi?"), isPresented: $replaceWarning, titleVisibility: .visible) {
+            Button(L("Replace garden", "Bahçeyi değiştir"), role: .destructive) { if let backup = pending { restore(backup, replace: true) } }
+            Button(L("Cancel", "İptal"), role: .cancel) {}
+        } message: { Text(L("Export your current garden first if you want to keep it. This cannot be undone.", "Mevcut bahçeni saklamak istiyorsan önce yedek al. Bu işlem geri alınamaz.")) }
+        .alert(L("Backup", "Yedekleme"), isPresented: $showingMessage) { Button(L("OK", "Tamam")) {} } message: { Text(message) }
+    }
+    private func restore(_ backup: GardenBackup, replace: Bool) {
+        do {
+            let count = try store.importBackup(backup, replace: replace)
+            pending = nil
+            message = L("Restored \(count) plants.", "\(count) bitki geri yüklendi.")
+            showingMessage = true
+        } catch { showError(error) }
+    }
+    private func showError(_ error: Error) {
+        switch error {
+        case BackupError.tooLarge: message = L("Backup exceeds the size limit.", "Yedek boyut sınırını aşıyor.")
+        case BackupError.unsupported: message = L("This backup version is not supported.", "Bu yedek sürümü desteklenmiyor.")
+        case BackupError.missingPhoto: message = L("A referenced photo is missing. Backup was not created.", "Kayıtlı bir fotoğraf eksik. Yedek oluşturulmadı.")
+        default: message = L("Could not read or save the backup. Existing records were kept.", "Yedek okunamadı veya kaydedilemedi. Mevcut kayıtlar korundu.")
+        }
+        showingMessage = true
+    }
+}
+
+struct VacationView: View {
+    @EnvironmentObject var store: PlantStore
+    @State private var returnDate = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
+    private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date() }
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "suitcase.rolling").font(.system(size: 42)).foregroundStyle(leaf)
+                    Text(L("Away, but still caring.", "Uzakta olsan da ilgilen.")).font(.system(.title2, design: .serif, weight: .semibold))
+                    Text(L("Pause your notifications until you return. Your real care dates stay unchanged, and due checks remain visible.", "Dönüşüne kadar bildirimleri duraklat. Gerçek bakım tarihlerin değişmez; bekleyen kontroller görünmeye devam eder.")).font(.subheadline).foregroundStyle(.secondary)
+                }.padding(.vertical, 8)
+            }
+            Section(L("Vacation dates", "Tatil tarihleri")) {
+                if store.vacationActive, let until = store.vacationUntil {
+                    LabeledContent(L("Notifications resume", "Bildirimler başlar"), value: until.formatted(date: .abbreviated, time: .omitted))
+                    Button(L("End vacation now", "Tatili şimdi bitir")) { store.setVacation(until: nil) }
+                }
+                DatePicker(L("Return date", "Dönüş tarihi"), selection: $returnDate, in: tomorrow..., displayedComponents: .date)
+                Button { store.setVacation(until: Calendar.current.startOfDay(for: returnDate)) } label: {
+                    Label(store.vacationActive ? L("Update return date", "Dönüş tarihini güncelle") : L("Pause reminders", "Bildirimleri duraklat"), systemImage: "moon.zzz")
+                }
+            }
+            Section(L("Care handoff", "Bakımı devret")) {
+                Text(L("Share a list of current checks due before your return with someone caring for your plants. Recheck soil and conditions rather than following a rigid watering schedule.", "Dönüşüne kadar beklenen kontrolleri bitkilerine bakacak kişiyle paylaş. Sabit sulama programı yerine toprağı ve koşulları tekrar kontrol et.")).font(.caption).foregroundStyle(.secondary)
+                ShareLink(item: Vacation.handoff(plants: store.plants, through: returnDate)) {
+                    Label(L("Share care checklist", "Bakım listesini paylaş"), systemImage: "square.and.arrow.up")
+                }
+            }
+        }
+        .navigationTitle(L("Vacation mode", "Tatil modu"))
+        .onAppear { if let until = store.vacationUntil, store.vacationActive { returnDate = until } }
+    }
+}
+
+struct GardenStatusIntent: AppIntent {
+    static var title: LocalizedStringResource = "Plant care status"
+    static var description = IntentDescription("Check how many plants and other care tasks are due today.")
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PlantCare", isDirectory: true)
+        let file = folder.appendingPathComponent("plants.json")
+        let plants: [Plant]
+        if FileManager.default.fileExists(atPath: file.path) {
+            plants = try JSONDecoder().decode([Plant].self, from: Data(contentsOf: file))
+        } else { plants = [] }
+        let water = plants.filter { $0.isDue() }.count
+        let care = plants.reduce(0) { $0 + ($1.carePlans ?? []).filter { $0.isDue() }.count }
+        let result = L("\(water) soil checks, \(care) other care checks due. Water only if needed.", "\(water) toprak kontrolü, \(care) diğer bakım kontrolü bekliyor. Yalnızca ihtiyaç varsa sula.")
+        return .result(value: result)
+    }
+}
+
+struct PlantCareShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: GardenStatusIntent(), phrases: ["Check my plants in \(.applicationName)", "Plant care status in \(.applicationName)"], shortTitle: "Care status", systemImageName: "leaf.fill")
     }
 }
