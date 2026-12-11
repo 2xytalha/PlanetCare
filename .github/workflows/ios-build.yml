@@ -40,3 +40,16 @@ jobs:
           name: xcodebuild-log
           path: ${{ runner.temp }}/xcodebuild.log
           if-no-files-found: ignore
+      - name: Build unsigned iPhoneOS app
+        run: |
+          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DeviceBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p "$RUNNER_TEMP/IPA/Payload"
+          cp -R "$RUNNER_TEMP/DeviceBuild/Build/Products/Release-iphoneos/PlantCare.app" "$RUNNER_TEMP/IPA/Payload/"
+          cd "$RUNNER_TEMP/IPA"
+          zip -qry "$RUNNER_TEMP/PlantCare-unsigned.ipa" Payload
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlantCare-unsigned-IPA
+          path: ${{ runner.temp }}/PlantCare-unsigned.ipa
+          if-no-files-found: error
