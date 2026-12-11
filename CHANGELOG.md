@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+- Compact expandable journals: latest three events, inline show more/show less in plant, calendar and other-care history.
+- Compact Shortcuts row and developer profile links.
+- 7/30/90-day garden activity reports, measured water totals, growth and photo counts; optional exclusion of demo data.
+- Successful main-branch pre-release builds automatically publish the unsigned IPA with the repository release token; existing tags remain unchanged.
+- Full 12-language localization, expanded 150+ library, QR scanning, symptom guide and interactive notifications are still planned.
+
 ## 0.5.0
 - Plant archive/memorial with retained history and suspended reminders; wishlist with conversion to active plants.
 - Optional measured watering volume in mL with history and totals; qualitative light assessment, not a lux meter or recommended dose.

@@ -384,3 +384,46 @@ enum DemoGarden {
     }
 }
 #endif
+
+
+struct GardenStatistics {
+    struct Day: Identifiable {
+        let date: Date
+        var total: Int
+        var id: Date { date }
+    }
+    var days: [Day]
+    var waterings = 0
+    var otherCare = 0
+    var measuredCount = 0
+    var liters: Double = 0
+    var photos = 0
+    var measurements = 0
+    var activeCount: Int
+    init(plants: [Plant], days count: Int, now: Date = Date(), calendar: Calendar = .current) {
+        let count = max(1, min(366, count))
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -(count - 1), to: today) ?? today
+        activeCount = plants.filter(\.isActive).count
+        var daily: [Date: Int] = [:]
+        for plant in plants {
+            for event in plant.events where event.date >= start && event.date <= now {
+                if event.kind == .watering {
+                    waterings += 1
+                    if let ml = Double(event.note), ml.isFinite, (0.1...100000).contains(ml) {
+                        measuredCount += 1; liters += ml / 1000
+                    }
+                } else if CarePlan.kinds.contains(event.kind) { otherCare += 1 }
+                if event.kind == .measurement { measurements += 1 }
+                if event.photo != nil { photos += 1 }
+                if event.kind == .watering || CarePlan.kinds.contains(event.kind) {
+                    daily[calendar.startOfDay(for: event.date), default: 0] += 1
+                }
+            }
+        }
+        days = (0..<count).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
+            return Day(date: day, total: daily[day, default: 0])
+        }
+    }
+}

@@ -81,6 +81,12 @@ import Foundation
         precondition(demos.filter(\.isActive).count == 8)
         precondition(demos.filter { $0.isDue(on: first, calendar: calendar) }.count == 4)
         #endif
+        let stats = GardenStatistics(plants: [metered], days: 30, now: day(14), calendar: calendar)
+        precondition(stats.waterings == 3 && stats.measuredCount == 2)
+        precondition(abs(stats.liters - 0.2) < 0.00001)
+        precondition(stats.days.count == 30 && stats.days.reduce(0) { $0 + $1.total } == 3)
+        let week = GardenStatistics(plants: [metered], days: 7, now: day(14), calendar: calendar)
+        precondition(week.waterings == 1 && week.measuredCount == 1)
         print("PASS: due dates, moisture delay, bounded adaptation, ordinary postponement, manual schedule, JSON round trip")
     }
 }
