@@ -1,3 +1,8 @@
+## 1.0.2
+- Present UIKit document picker directly from the current controller. Capture bounded file bytes in the delegate; no SwiftUI onDismiss dependency.
+- Restore feedback and preview above exports; automatically import valid real records into an empty garden; explicit merge, matching-ID recovery or whole-garden replacement for nonempty gardens. Show when a backup has zero new records. Old demo records may be explicitly converted to normal plants without restoring the DEBUG generator.
+- Shared restore plan for UI and disk transaction, additional tests for empty/matching/replace cases. Same bundle ID and iOS 26 build. Real device picker/import still needs verification.
+
 ## 1.0.1
 - Replace SwiftUI file importer with native UIKit document picker accepting JSON and generic data, including copied cloud files. Single export presenter, explicit filename extensions, bounded background reads, validated preview, BOM support and actionable errors.
 - Require Xcode 26 and iOS 26 SDK in CI; verify linked SDK in arm64 binary. Native system glass tab bar stays visible, with selection haptics; iOS 17–18 fallback retained.
