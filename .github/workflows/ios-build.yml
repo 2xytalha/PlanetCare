@@ -42,9 +42,11 @@ jobs:
           if-no-files-found: ignore
       - name: Build unsigned iPhoneOS app
         run: |
-          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DeviceBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          xcodebuild -project PlantCare.xcodeproj -scheme PlantCare -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/DeviceBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
           mkdir -p "$RUNNER_TEMP/IPA/Payload"
           cp -R "$RUNNER_TEMP/DeviceBuild/Build/Products/Release-iphoneos/PlantCare.app" "$RUNNER_TEMP/IPA/Payload/"
+          test -f "$RUNNER_TEMP/IPA/Payload/PlantCare.app/PlantCare"
+          lipo -verify_arch arm64 "$RUNNER_TEMP/IPA/Payload/PlantCare.app/PlantCare"
           cd "$RUNNER_TEMP/IPA"
           zip -qry "$RUNNER_TEMP/PlantCare-unsigned.ipa" Payload
       - name: Upload unsigned IPA

@@ -24,6 +24,7 @@ import UserNotifications
         do {
             try JSONEncoder().encode(updated).write(to: file, options: .atomic)
             plants = updated
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
             refreshNotifications()
             return true
         } catch { errorMessage = L("Changes could not be saved.", "Değişiklikler kaydedilemedi."); return false }
