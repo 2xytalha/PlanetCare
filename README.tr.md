@@ -65,6 +65,20 @@ Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Portekizce, 
 
 Nurturia iOS 17 ve üzeri iPhone'ları destekler. Native Liquid Glass için iOS 26 veya üzeri gerekir.
 
+### Kaynağı ekle (önerilen)
+
+AltStore Classic veya SideStore içinde **Sources / Kaynaklar → +** bölümüne aşağıdaki ortak **2xytalha** kaynak adresini ekle. SwipeClean, Nurturia ve ileride kataloğa eklenecek uygulamalar tek yerde görünür; yayınlanan yeni IPA sürümleri katalogda otomatik güncellenir.
+
+```text
+https://raw.githubusercontent.com/2xytalha/my-webpage/main/sideload/source.json
+```
+
+[Ortak kaynak dosyası](https://raw.githubusercontent.com/2xytalha/my-webpage/main/sideload/source.json) · [Katalog bilgileri](https://github.com/2xytalha/my-webpage/tree/main/sideload)
+
+Daha önce yalnızca SwipeClean kaynağını eklediysen, yeni ortak kaynağa geçerken eski kaynağı kaldırabilirsin; uygulamayı silmen gerekmez. Bu kaynak AltStore PAL için değildir.
+
+### IPA dosyasını manuel kur
+
 1. [Son sürüm](https://github.com/2xytalha/Nurturia/releases/latest) sayfasından imzasız IPA dosyasını indir.
 2. Geçerli sertifika ve uyumlu provisioning profiliyle imzala veya [AltStore Classic](https://altstore.io/) / [SideStore](https://sidestore.io/) gibi uygun bir sideloading aracıyla içe aktar.
 3. iPhone'a kur. Bildirim ve kamera özelliklerini kullanmak istiyorsan gerekli izinleri ver.
