@@ -2,14 +2,16 @@
 
 <img src="docs/brand/readme-banner.tr.svg" width="100%" alt="Nurturia — Bitkilerinle birlikte büyü">
 
-<br>
+**Bitkilerinle birlikte büyü.**
+
+SwiftUI ile geliştirilen, gizlilik odaklı native iPhone bitki bakım uygulaması.
 
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/ios/)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-F05138?logo=swift&logoColor=white)](https://developer.apple.com/swiftui/)
-[![Release](https://img.shields.io/github/v/release/2xytalha/Nurturia?color=416B50)](https://github.com/2xytalha/Nurturia/releases/latest)
+[![Release](https://img.shields.io/github/v/release/2xytalha/Nurturia?color=416B50&label=release)](https://github.com/2xytalha/Nurturia/releases/latest)
 [![Build](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml/badge.svg)](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml)
 
-[Son sürümü indir](https://github.com/2xytalha/Nurturia/releases/latest) · [Sürüm notları](CHANGELOG.md) · [English](README.md)
+[**IPA İndir**](https://github.com/2xytalha/Nurturia/releases/latest) · [Sürüm notları](CHANGELOG.md) · [English](README.md)
 
 </div>
 
@@ -19,7 +21,11 @@ Nurturia bitkilerini, bakım takvimini ve büyüme anılarını doğal, sakin bi
 
 **Üyelik yok. Abonelik yok. Reklam yok. Analiz ve takip sistemi yok.** Bahçe verileri cihazında saklanır; temel özellikler çevrimdışı çalışır.
 
-## Günlük kullanım
+| 172 bitki kaydı | 12 dil seçeneği | 0 reklam |
+| :---: | :---: | :---: |
+| Çevrimdışı bitki kütüphanesi | Uygulama içinden değiştir | Ücretsiz ve hesapsız |
+
+## Nasıl kullanılır?
 
 | Ekran | Yapabileceklerin |
 | :--- | :--- |
@@ -33,31 +39,23 @@ Nurturia doğrudan sulama emri değil, **toprağı kontrol etme hatırlatması**
 
 ## Özellikler
 
-### Bitki bakımı ve düzenleme
-- Düzenlenebilir toprak kontrol aralıkları, uyarlanabilir planlama ve isteğe bağlı mevsimsel ayarlama.
-- Gübreleme, budama, saksı değiştirme, temizleme, döndürme ve özel tekrarlanan görevler.
-- Gruplandırılmış yerel bildirimler, bitkiye özel bildirimler, tatil modu ve geçici bakım duraklatma.
-- Odalar, kişisel etiketler, favoriler, sabitlenen bitkiler, satın alma tarihi ve manuel sağlık gözlemleri.
-- İstek listesi, arşiv, arama ve toplu toprak kontrolü planlama.
-- **172 bitki kaydı** bulunan çevrimdışı kütüphane, bakım bilgileri ve yedi belirti için kontrol rehberi. Öneriler bilgilendirme amaçlıdır; teşhis veya tür bazında doğrulanmış bakım reçetesi değildir.
+| | |
+| :--- | :--- |
+| **Akıllı bitki bakımı** <br> Uyarlanabilir toprak kontrolü, mevsimsel ayarlama, tekrarlanan gübreleme, budama ve özel görevler. | **Bahçeni düzenle** <br> Odalar, kişisel etiketler, favoriler, sabitleme, arşiv, istek listesi ve toplu planlama. |
+| **Büyüme günlüğü** <br> Fotoğraflar, boy ölçümleri, sulama geçmişi, ölçülen su miktarı, fotoğraf karşılaştırma ve büyüme videosu. | **Bahçe istatistikleri** <br> 7/30/90 günlük ve tüm zamanlar grafikleri, bitki bazında raporlar, oda dağılımları ve paylaşım kartları. |
+| **Bitki kütüphanesi** <br> 172 bitki kaydı, ışık ve nem bilgileri, yedi belirti için çevrimdışı kontrol rehberi ve QR etiketleri. | **Bakım hatırlatmaları** <br> Gruplandırılmış bildirimler, bitkiye özel ayarlar, tatil modu ve geçici bakım duraklatma. |
+| **iPhone için geliştirildi** <br> Native SwiftUI, iOS 26+ Liquid Glass, açık/koyu görünüm, titreşim, koyu ve renk tonlu ikon varlıkları. | **Verilerin sana ait** <br> Fotoğraflı JSON yedek, yerel otomatik yedek, CSV dışa aktarma, aylık yedek hatırlatması ve ölçü birimi seçimi. |
 
-### Büyüme günlüğü ve istatistikler
-- Sulama geçmişi, ölçülen su miktarları, boy ölçümleri ve düzenlenebilir bakım kayıtları.
-- Kamera ve fotoğraf günlüğü, aylık filtre, yan yana fotoğraf karşılaştırma ve sessiz büyüme videoları.
-- 7, 30, 90 gün veya tüm zamanlar için bahçe ve bitki bazında istatistikler.
-- Bakım grafikleri, ölçülen su toplamları, oda dağılımları ve paylaşılabilir bahçe/bitki kartları.
-- Eşleşen bitkiyi bulmak için yerel QR etiketleri; QR kodları bahçe kayıtlarını içermez.
-
-### iPhone için tasarlandı
-- Native SwiftUI, doğal renkli kartlar, açık/koyu görünüm ve titreşim geri bildirimi.
-- iOS 26 ve üzerinde gerçek Liquid Glass navigasyon; eski sistemlerde materyal tabanlı görünüm.
-- Koyu ve renk tonlu ikon varlıkları; destek iOS ve imzalama yöntemine bağlıdır.
-- Metrik ve ABD ölçü birimi seçenekleri, uygulama içinden dil seçimi ve Arapça sağdan sola düzen.
-- Fotoğraflı yerel JSON yedekleri, isteğe bağlı otomatik yerel yedek, CSV dışa aktarma ve aylık yedek hatırlatması.
+Bakım bilgileri eğitici önerilerdir; teşhis veya tür bazında doğrulanmış bakım reçetesi değildir. Alternatif ikon görünümleri iOS ve imzalama yöntemine bağlıdır.
 
 ## Desteklenen diller
 
-Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Portekizce, Rusça, Japonca, Korece, Çince ve Arapça.
+| | | |
+| :--- | :--- | :--- |
+| 🇹🇷 Türkçe | 🇬🇧 English | 🇩🇪 Deutsch |
+| 🇫🇷 Français | 🇪🇸 Español | 🇮🇹 Italiano |
+| 🇵🇹 Português | 🇷🇺 Русский | 🇯🇵 日本語 |
+| 🇰🇷 한국어 | 🇨🇳 简体中文 | 🇸🇦 العربية |
 
 12 dil seçeneği bulunur. Türkçe ve İngilizce ana dillerdir; diğer dillerde çevrilmemiş metinler İngilizce gösterilir.
 
