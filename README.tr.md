@@ -6,10 +6,10 @@
 
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/ios/)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-F05138?logo=swift&logoColor=white)](https://developer.apple.com/swiftui/)
-[![Release](https://img.shields.io/github/v/release/2xytalha/PlanetCare?color=416B50)](https://github.com/2xytalha/PlanetCare/releases/latest)
-[![Build](https://github.com/2xytalha/PlanetCare/actions/workflows/ios-build.yml/badge.svg)](https://github.com/2xytalha/PlanetCare/actions/workflows/ios-build.yml)
+[![Release](https://img.shields.io/github/v/release/2xytalha/Nurturia?color=416B50)](https://github.com/2xytalha/Nurturia/releases/latest)
+[![Build](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml/badge.svg)](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml)
 
-[Son sürümü indir](https://github.com/2xytalha/PlanetCare/releases/latest) · [Sürüm notları](CHANGELOG.md) · [English](README.md)
+[Son sürümü indir](https://github.com/2xytalha/Nurturia/releases/latest) · [Sürüm notları](CHANGELOG.md) · [English](README.md)
 
 </div>
 
@@ -65,7 +65,7 @@ Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Portekizce, 
 
 Nurturia iOS 17 ve üzeri iPhone'ları destekler. Native Liquid Glass için iOS 26 veya üzeri gerekir.
 
-1. [Son sürüm](https://github.com/2xytalha/PlanetCare/releases/latest) sayfasından imzasız IPA dosyasını indir.
+1. [Son sürüm](https://github.com/2xytalha/Nurturia/releases/latest) sayfasından imzasız IPA dosyasını indir.
 2. Geçerli sertifika ve uyumlu provisioning profiliyle imzala veya [AltStore Classic](https://altstore.io/) / [SideStore](https://sidestore.io/) gibi uygun bir sideloading aracıyla içe aktar.
 3. iPhone'a kur. Bildirim ve kamera özelliklerini kullanmak istiyorsan gerekli izinleri ver.
 
@@ -89,8 +89,8 @@ Dosyalar/iCloud Drive'a manuel yedekleme **otomatik bulut senkronizasyonu değil
 Xcode 26 kurulu macOS ortamında:
 
 ```bash
-git clone https://github.com/2xytalha/PlanetCare.git
-cd PlanetCare
+git clone https://github.com/2xytalha/Nurturia.git
+cd Nurturia
 open PlantCare.xcodeproj
 ```
 
@@ -113,7 +113,7 @@ Bahçe kayıtları, fotoğraflar ve ayarlar cihazda kalır. Uygulamanın sunucus
 
 ## Geri bildirim
 
-Hataları ve önerileri [GitHub Issues](https://github.com/2xytalha/PlanetCare/issues) üzerinden paylaş. iOS sürümünü, uygulama sürümünü ve sorunu tekrarlama adımlarını belirt. Özel bitki fotoğraflarını, yedek dosyalarını veya imzalama bilgilerini herkese açık olarak paylaşma.
+Hataları ve önerileri [GitHub Issues](https://github.com/2xytalha/Nurturia/issues) üzerinden paylaş. iOS sürümünü, uygulama sürümünü ve sorunu tekrarlama adımlarını belirt. Özel bitki fotoğraflarını, yedek dosyalarını veya imzalama bilgilerini herkese açık olarak paylaşma.
 
 ## Geliştirici
 
