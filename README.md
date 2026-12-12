@@ -1,12 +1,8 @@
 <div align="center">
 
-<img src="PlantCare/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="112" alt="Nurturia app icon">
+<img src="docs/brand/readme-banner.svg" width="100%" alt="Nurturia — Grow together, naturally">
 
-# Nurturia
-
-**Grow together, naturally.**
-
-A private, native iPhone plant care companion built with SwiftUI.
+<br>
 
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/ios/)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-F05138?logo=swift&logoColor=white)](https://developer.apple.com/swiftui/)
