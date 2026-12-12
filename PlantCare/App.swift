@@ -792,7 +792,7 @@ struct SettingsView: View {
                 }
                 Section(L("Help", "Yardım")) {
                     NavigationLink { NurturiaHelp() } label: { Label(L("Help and FAQ", "Yardım ve SSS"), systemImage: "questionmark.circle") }
-                    Link(destination: URL(string: "https://github.com/2xytalha/PlanetCare/issues/new")!) { Label(L("Feedback and bugs", "Geri bildirim ve hatalar"), systemImage: "bubble.left.and.bubble.right") }
+                    Link(destination: URL(string: "https://github.com/2xytalha/Nurturia/issues/new")!) { Label(L("Feedback and bugs", "Geri bildirim ve hatalar"), systemImage: "bubble.left.and.bubble.right") }
                 }
                 Section(L("About", "Hakkında")) {
                     Button(L("View welcome guide", "Karşılama rehberini göster")) { hasOnboarded = false }
@@ -1506,7 +1506,7 @@ struct DeveloperView: View {
                         Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Link(destination: URL(string: "https://github.com/2xytalha/PlanetCare")!) {
+                Link(destination: URL(string: "https://github.com/2xytalha/Nurturia")!) {
                     HStack {
                         Label(L("Source code", "Kaynak kodu"), systemImage: "folder")
                         Spacer()
