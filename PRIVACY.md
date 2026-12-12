@@ -6,4 +6,4 @@ Nurturia has no accounts, advertising, analytics, tracking, paid API, or app bac
 
 Settings → Privacy → Erase local garden data removes garden records, photos, local snapshots and Nurturia temporary exports; exported copies saved elsewhere remain under your control. The old app has separate storage after the bundle ID change.
 
-Contact: https://github.com/2xytalha/PlanetCare/issues (do not post private notes, photos, or backups publicly).
+Contact: https://github.com/2xytalha/Nurturia/issues (do not post private notes, photos, or backups publicly).
