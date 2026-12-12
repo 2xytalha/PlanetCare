@@ -6,10 +6,10 @@
 
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/ios/)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-F05138?logo=swift&logoColor=white)](https://developer.apple.com/swiftui/)
-[![Release](https://img.shields.io/github/v/release/2xytalha/PlanetCare?color=416B50)](https://github.com/2xytalha/PlanetCare/releases/latest)
-[![Build](https://github.com/2xytalha/PlanetCare/actions/workflows/ios-build.yml/badge.svg)](https://github.com/2xytalha/PlanetCare/actions/workflows/ios-build.yml)
+[![Release](https://img.shields.io/github/v/release/2xytalha/Nurturia?color=416B50)](https://github.com/2xytalha/Nurturia/releases/latest)
+[![Build](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml/badge.svg)](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml)
 
-[Download latest release](https://github.com/2xytalha/PlanetCare/releases/latest) · [Changelog](CHANGELOG.md) · [Türkçe](README.tr.md)
+[Download latest release](https://github.com/2xytalha/Nurturia/releases/latest) · [Changelog](CHANGELOG.md) · [Türkçe](README.tr.md)
 
 </div>
 
@@ -65,7 +65,7 @@ The app offers 12 language choices. English and Turkish are the primary language
 
 Nurturia supports iPhone running iOS 17 or later. Native Liquid Glass requires iOS 26 or later.
 
-1. Open [Releases](https://github.com/2xytalha/PlanetCare/releases/latest) and download the unsigned IPA attached to the latest release.
+1. Open [Releases](https://github.com/2xytalha/Nurturia/releases/latest) and download the unsigned IPA attached to the latest release.
 2. Sign it using a valid certificate and compatible provisioning profile, or import it into a suitable sideloading tool such as [AltStore Classic](https://altstore.io/) or [SideStore](https://sidestore.io/).
 3. Install it on your iPhone and grant notification or camera access only if you want to use those features.
 
@@ -89,8 +89,8 @@ Manual Files/iCloud Drive export is **not automatic cloud synchronization**.
 On macOS with Xcode 26:
 
 ```bash
-git clone https://github.com/2xytalha/PlanetCare.git
-cd PlanetCare
+git clone https://github.com/2xytalha/Nurturia.git
+cd Nurturia
 open PlantCare.xcodeproj
 ```
 
@@ -113,7 +113,7 @@ See the [privacy policy](PRIVACY.md), [user guide](docs/USER-GUIDE.md), [care so
 
 ## Feedback
 
-Open an [issue](https://github.com/2xytalha/PlanetCare/issues) with your iOS version, app version and reproduction steps. Never attach private plant photos, backup files or signing credentials to a public issue.
+Open an [issue](https://github.com/2xytalha/Nurturia/issues) with your iOS version, app version and reproduction steps. Never attach private plant photos, backup files or signing credentials to a public issue.
 
 ## Developer
 
