@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="480" viewBox="0 0 1440 480" role="img" aria-labelledby="title desc">
+<title id="title">Nurturia — Grow together, naturally.</title>
+<desc id="desc">Offline. Free. Yours.</desc>
+<defs>
+<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#DDE5D8" stroke-width="1"/></pattern>
+<clipPath id="frame"><rect width="1440" height="480" rx="32"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="1440" height="480" fill="#F6F3E9"/>
+<rect x="918" width="522" height="480" fill="#E5EBDF"/>
+<rect x="918" width="522" height="480" fill="url(#grid)"/>
+<path d="M918 0V480" stroke="#D3DCCD"/>
+<circle cx="1179" cy="240" r="176" fill="none" stroke="#C4D0BF" stroke-width="1.5"/>
+<circle cx="1179" cy="240" r="142" fill="#416B50"/>
+<circle cx="1179" cy="240" r="198" fill="none" stroke="#C4D0BF" stroke-dasharray="2 9" stroke-width="1.5"/>
+<g transform="translate(1067 128) scale(.875)"><path d="M128 72 C105 41 68 41 48 65 C15 106 44 150 128 218 C212 150 241 106 208 65 C188 41 151 41 128 72 Z M112 168 C104 117 133 86 184 87 C181 129 157 155 112 168 Z" fill="#FAF6EB" fill-rule="evenodd"/></g>
+<g stroke="#416B50" stroke-width="2" stroke-linecap="round"><path d="M1179 42v12m-6-6h12M1179 426v12m-6-6h12M981 240h12m-6-6v12M1365 240h12m-6-6v12"/></g>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="76" y="56" width="8" height="8" rx="4" fill="#416B50"/>
+<text x="98" y="65" font-size="15" font-weight="600" letter-spacing="3" fill="#416B50">PLANT CARE · iPHONE</text>
+<text x="71" y="231" font-family="Georgia, 'Times New Roman', serif" font-size="116" letter-spacing="-5" font-weight="400" fill="#203D2D">Nurturia.</text>
+<text x="80" y="294" font-size="32" letter-spacing="-.6" fill="#416B50">Grow together, naturally.</text>
+<path d="M80 345H837" stroke="#D5DCD0"/>
+<text x="80" y="398" font-size="21" fill="#56685B">Offline. Free. Yours.</text>
+<text x="837" y="398" text-anchor="end" font-size="15" letter-spacing="1" fill="#56685B">SWIFTUI / iOS</text>
+</g>
+</g></svg>
