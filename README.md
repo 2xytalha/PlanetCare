@@ -2,14 +2,16 @@
 
 <img src="docs/brand/readme-banner.svg" width="100%" alt="Nurturia — Grow together, naturally">
 
-<br>
+**Grow together, naturally.**
+
+A private, native iPhone plant care companion built with SwiftUI.
 
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/ios/)
 [![SwiftUI](https://img.shields.io/badge/SwiftUI-Native-F05138?logo=swift&logoColor=white)](https://developer.apple.com/swiftui/)
-[![Release](https://img.shields.io/github/v/release/2xytalha/Nurturia?color=416B50)](https://github.com/2xytalha/Nurturia/releases/latest)
+[![Release](https://img.shields.io/github/v/release/2xytalha/Nurturia?color=416B50&label=release)](https://github.com/2xytalha/Nurturia/releases/latest)
 [![Build](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml/badge.svg)](https://github.com/2xytalha/Nurturia/actions/workflows/ios-build.yml)
 
-[Download latest release](https://github.com/2xytalha/Nurturia/releases/latest) · [Changelog](CHANGELOG.md) · [Türkçe](README.tr.md)
+[**Download IPA**](https://github.com/2xytalha/Nurturia/releases/latest) · [Changelog](CHANGELOG.md) · [Türkçe](README.tr.md)
 
 </div>
 
@@ -19,7 +21,11 @@ Nurturia brings your plants, care schedules and growth memories together in one 
 
 **No accounts. No subscriptions. No ads. No analytics.** Garden data is stored on your device, and the core experience works offline.
 
-## Your daily routine
+| 172 plant entries | 12 language choices | 0 ads |
+| :---: | :---: | :---: |
+| Offline plant library | Switch inside the app | Free, no account required |
+
+## How it works
 
 | Screen | What you can do |
 | :--- | :--- |
@@ -33,31 +39,23 @@ Nurturia reminds you to **check the soil**, not to water automatically. Adjust s
 
 ## Features
 
-### Plant care and organization
-- Editable soil-check intervals, adaptive scheduling and optional seasonal adjustment.
-- Recurring fertilizing, pruning, repotting, cleaning, rotation and custom tasks.
-- Grouped local notifications, per-plant reminder settings, vacation mode and temporary care pauses.
-- Rooms, personal tags, favorites, pins, purchase dates and manual health observations.
-- Wishlist, archive, search and bulk soil-check scheduling.
-- Offline library with **172 plant entries**, care guidance and a seven-symptom inspection guide. Suggestions are educational, not a diagnosis or verified species-specific prescriptions.
+| | |
+| :--- | :--- |
+| **Smart plant care** <br> Adaptive soil checks, seasonal adjustments, recurring fertilizing, pruning and custom tasks. | **Organize your garden** <br> Rooms, personal tags, favorites, pins, archive, wishlist and bulk scheduling. |
+| **Growth journal** <br> Photos, height measurements, watering history, measured water volumes, photo comparison and growth videos. | **Garden insights** <br> 7/30/90-day and all-time charts, per-plant reports, room distributions and shareable cards. |
+| **Plant library** <br> 172 plant entries, light and humidity guidance, offline seven-symptom inspection guide and QR labels. | **Care reminders** <br> Grouped notifications, per-plant settings, vacation mode and temporary care pauses. |
+| **Made for iPhone** <br> Native SwiftUI, Liquid Glass on iOS 26+, light/dark appearance, haptics, dark and tinted icon assets. | **Your data, your way** <br> JSON backups with photos, automatic local snapshots, CSV export, monthly backup reminder and unit options. |
 
-### Growth journal and insights
-- Watering history, measured water volumes, height measurements and editable care records.
-- Camera and photo journal, monthly filtering, side-by-side photo comparisons and silent growth videos.
-- Garden and individual plant statistics across 7, 30, 90 days or all time.
-- Care activity charts, measured water totals, room distributions and shareable garden or plant cards.
-- Local QR labels to find a matching plant; QR labels do not contain your garden records.
-
-### Designed for iPhone
-- Native SwiftUI, soft botanical cards, light/dark appearance and haptic feedback.
-- Native Liquid Glass navigation on iOS 26+, older-system material fallback.
-- Dark and tinted app icon assets; support depends on iOS and signing.
-- Metric and US unit options, in-app language selection and Arabic right-to-left layout.
-- Local JSON backups with photos, optional automatic local snapshots, CSV export and a monthly backup reminder.
+Care guidance is educational, not a diagnosis or individually verified species-specific prescription. Icon appearance support depends on iOS and signing.
 
 ## Languages
 
-English, Turkish, German, French, Spanish, Italian, Portuguese, Russian, Japanese, Korean, Chinese and Arabic.
+| | | |
+| :--- | :--- | :--- |
+| 🇹🇷 Türkçe | 🇬🇧 English | 🇩🇪 Deutsch |
+| 🇫🇷 Français | 🇪🇸 Español | 🇮🇹 Italiano |
+| 🇵🇹 Português | 🇷🇺 Русский | 🇯🇵 日本語 |
+| 🇰🇷 한국어 | 🇨🇳 简体中文 | 🇸🇦 العربية |
 
 The app offers 12 language choices. English and Turkish are the primary languages; untranslated strings in other languages fall back to English.
 
